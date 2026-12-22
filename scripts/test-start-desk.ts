@@ -105,8 +105,8 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
   {
     printf 'OPENAI_MODEL=%s\\n' "\${OPENAI_MODEL-}"
     printf 'OPENAI_BASE_URL=%s\\n' "\${OPENAI_BASE_URL-}"
-    printf 'CHATAO_CLAUDE_PROVIDER=%s\\n' "\${CHATAO_CLAUDE_PROVIDER-}"
-    printf 'CHATAO_CLAUDE_MODEL=%s\\n' "\${CHATAO_CLAUDE_MODEL-}"
+    printf 'ANTHROPIC_BASE_URL=%s\\n' "\${ANTHROPIC_BASE_URL-}"
+    printf 'ANTHROPIC_MODEL=%s\\n' "\${ANTHROPIC_MODEL-}"
     printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
     printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
   } >> "\$CHATAO_DESK_ENV_DUMP"
@@ -175,8 +175,8 @@ async function main() {
     OPENAI_MODEL: '',
     OPENAI_BASE_URL: '',
     OPENAI_API_KEY: '',
-    CHATAO_CLAUDE_PROVIDER: '',
-    CHATAO_CLAUDE_MODEL: '',
+    ANTHROPIC_BASE_URL: '',
+    ANTHROPIC_MODEL: '',
     BAOTAO_OPENAI_MODEL: '',
     BAOTAO_OPENAI_BASE_URL: '',
     BAOTAO_OPENAI_API_KEY: '',
@@ -208,7 +208,7 @@ async function main() {
       path.join(fakeRoot, '.env'),
       [
         'OPENAI_MODEL=chatao-file-model',
-        'CHATAO_CLAUDE_PROVIDER=from-chatao',
+        'ANTHROPIC_MODEL=from-chatao',
         'CHATAO_ADMIN_USERNAME=chataoadmin',
         'CHATAO_ADMIN_PASSWORD=chatao-secret-pass',
         '',
@@ -221,8 +221,8 @@ async function main() {
         'OPENAI_MODEL=desk-file-model',
         'OPENAI_BASE_URL=http://127.0.0.1:9/v1',
         'OPENAI_API_KEY=desk-secret-openai-key',
-        'CHATAO_CLAUDE_PROVIDER=anthropic',
-        'CHATAO_CLAUDE_MODEL=desk-claude-model',
+        'ANTHROPIC_BASE_URL=https://api.anthropic.com',
+        'ANTHROPIC_MODEL=desk-claude-model',
         'BAOTAO_OPENAI_MODEL=desk-baotao-model',
         'CHATAO_ADMIN_USERNAME=deskadmin',
         'CHATAO_ADMIN_PASSWORD=desk-secret-pass',
@@ -238,8 +238,8 @@ async function main() {
           'OPENAI_MODEL',
           'OPENAI_BASE_URL',
           'OPENAI_API_KEY',
-          'CHATAO_CLAUDE_PROVIDER',
-          'CHATAO_CLAUDE_MODEL',
+          'ANTHROPIC_BASE_URL',
+          'ANTHROPIC_MODEL',
           'BAOTAO_OPENAI_MODEL',
         ]),
         CHATAO_DESK_STATE: path.join(work, 'desk-state-env.json'),
@@ -256,21 +256,21 @@ async function main() {
     assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
     const dump = readFileSync(envDump, 'utf8');
     assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
-    assert.match(dump, /^CHATAO_CLAUDE_PROVIDER=anthropic$/m);
-    assert.match(dump, /^CHATAO_CLAUDE_MODEL=desk-claude-model$/m);
+    assert.match(dump, /^ANTHROPIC_BASE_URL=https:\/\/api\.anthropic\.com$/m);
+    assert.match(dump, /^ANTHROPIC_MODEL=desk-claude-model$/m);
     assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
     assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
     assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
-    assert.doesNotMatch(dump, /^CHATAO_CLAUDE_PROVIDER=from-chatao$/m);
+    assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=from-chatao$/m);
 
-    writeFileSync(envFile, 'OPENAI_MODEL=from-file\nCHATAO_CLAUDE_PROVIDER=from-file\n');
+    writeFileSync(envFile, 'OPENAI_MODEL=from-file\nANTHROPIC_MODEL=from-file\n');
     writeFileSync(envDump, '');
     const override = spawn('bash', [startDesk], {
       env: {
         ...env,
         OPENAI_MODEL: 'from-shell',
-        CHATAO_CLAUDE_PROVIDER: 'from-shell',
+        ANTHROPIC_MODEL: 'from-shell',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -280,7 +280,7 @@ async function main() {
     assert.match(overrideOut, /reuse desk-state\.json/);
     const overrideDump = readFileSync(envDump, 'utf8');
     assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
-    assert.match(overrideDump, /^CHATAO_CLAUDE_PROVIDER=from-shell$/m);
+    assert.match(overrideDump, /^ANTHROPIC_MODEL=from-shell$/m);
     assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=from-file$/m);
   } finally {
     await mock.close();
