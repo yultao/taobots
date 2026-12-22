@@ -3,7 +3,7 @@
  *
  * Env:
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
- *   OPENAI_API_KEY   — API key for that base URL
+ *   OPENAI_API_KEY   — API key for that base URL (optional for local Ollama)
  *   OPENAI_MODEL     — model name
  *   OPENAI_MOCK=1    — force mock stream (offline)
  */
@@ -12,6 +12,8 @@ import OpenAI from 'openai';
 /** Default OpenAI-compatible endpoint when OPENAI_BASE_URL is unset. */
 export const DEFAULT_OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1';
 export const DEFAULT_OPENAI_MODEL = 'qwen3';
+/** Placeholder the OpenAI client accepts when a local endpoint needs no key. */
+export const LOCAL_OPENAI_API_KEY = 'ollama';
 
 export type StreamDelta = {
   /** Incremental token/text chunk (may be empty on control frames). */
@@ -45,6 +47,11 @@ export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   };
 }
 
+/** True when OPENAI_BASE_URL is unset or the local Ollama default. */
+export function isLocalDefaultOpenAiBaseUrl(baseURL: string): boolean {
+  return baseURL.replace(/\/+$/, '') === DEFAULT_OPENAI_BASE_URL;
+}
+
 /** Word-ish mock stream for smoke / offline demos. */
 export async function* mockCompletionStream(input: {
   userText: string;
@@ -64,7 +71,7 @@ export function createOpenAiStreamer(
   env: NodeJS.ProcessEnv = process.env,
 ): { stream: CompletionStreamer; mode: 'live' | 'mock'; model: string } {
   const cfg = resolveOpenAiConfig(env);
-  if (cfg.forceMock || !cfg.apiKey) {
+  if (cfg.forceMock) {
     return {
       mode: 'mock',
       model: 'mock',
@@ -74,8 +81,15 @@ export function createOpenAiStreamer(
     };
   }
 
+  // Local Ollama accepts requests with no key. The OpenAI client still wants a
+  // non-empty apiKey, so use the conventional placeholder. A company URL with
+  // an empty key stays live and fails at the endpoint instead of mocking.
+  const apiKey =
+    cfg.apiKey ??
+    (isLocalDefaultOpenAiBaseUrl(cfg.baseURL) ? LOCAL_OPENAI_API_KEY : '');
+
   const client = new OpenAI({
-    apiKey: cfg.apiKey,
+    apiKey,
     baseURL: cfg.baseURL,
   });
   const model = cfg.model;

@@ -19,7 +19,7 @@ Copy [`.env.example`](.env.example). `scripts/start-desk.sh` starts this runtime
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
-| `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
+| `OPENAI_API_KEY` | company | API key for `OPENAI_BASE_URL`. Optional when the URL is unset or `http://127.0.0.1:11434/v1`. A company URL with an empty key does not silently mock |
 | `OPENAI_MODEL` | no | Model name. Default `qwen3` |
 | `OPENAI_MOCK=1` | no | Force offline mock |
 
@@ -28,7 +28,6 @@ Copy [`.env.example`](.env.example). `scripts/start-desk.sh` starts this runtime
 ```bash
 CHATAO_BOT_TOKEN=chtb_… \
 OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
-OPENAI_API_KEY=… \
 OPENAI_MODEL=qwen3 \
 npm start -w @taobots/openai-bot
 ```
