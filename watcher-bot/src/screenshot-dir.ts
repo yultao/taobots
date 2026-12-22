@@ -25,14 +25,14 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return v ? v : undefined;
 }
 
-/** Bot workdir: CHATAO_WORKDIR / CLAUDE_WORKDIR, else ~/Taobots/taobot_watcher. */
+/** Bot workdir: CLAUDE_WORKDIR, else ~/Taobots/taobot_watcher. */
 export function resolveWorkdir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
 }): string {
   const env = opts?.env ?? process.env;
   const homeDir = opts?.homeDir ?? os.homedir();
-  const fromEnv = envValue(env, 'CHATAO_WORKDIR') ?? envValue(env, 'CLAUDE_WORKDIR');
+  const fromEnv = envValue(env, 'CLAUDE_WORKDIR');
   if (fromEnv) return expandPath(fromEnv, homeDir);
   return path.join(homeDir, 'Taobots', 'taobot_watcher');
 }

@@ -21,7 +21,7 @@ Copy [`.env.example`](.env.example).
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | no | Roster presence + mention replies. Unset = watcher only. |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined. |
-| `CHATAO_WS_URL` / `CHATAO_URL` | no | Defaults `ws://127.0.0.1:8787/ws` / derived. |
+| `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_MODEL` | no | Same Claude CLI variables as `claude-bot`. |
 | `CLAUDE_*` | no | CLI path, workdir, timeout, mock. `CLAUDE_TIMEOUT_MS` defaults to 180000 here. |
 | `CHATAO_EXPORT_DIR` / `CHATAO_CONFIG` | no | Export dir resolved like the server. |

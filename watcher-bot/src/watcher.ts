@@ -383,12 +383,14 @@ async function connectPoster(): Promise<void> {
   if (!botToken || poster) return;
   const roomId = process.env.CHATAO_ROOM_ID?.trim();
   if (!roomId) return;
-  const wsUrl =
-    process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
-  const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
+  const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
+    /\/$/,
+    '',
+  );
+  const wsUrl = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
   poster = new ChataoBot({
     wsUrl,
-    ...(httpUrl ? { httpUrl } : {}),
+    httpUrl,
     botToken,
     runtime: {
       implementation: 'watcher-bot',

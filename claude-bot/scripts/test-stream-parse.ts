@@ -8,6 +8,8 @@ import {
   extractAssistantTextFromBlocks,
   extractThinkingFromBlocks,
   extractToolNamesFromBlocks,
+  resolveClaudeBin,
+  resolveClaudeWorkdir,
 } from '../src/cli.js';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -135,4 +137,20 @@ assert(
   'empty assistant thinking heartbeat',
 );
 
-console.log(JSON.stringify({ ok: true, checks: 14 }, null, 2));
+assert(
+  resolveClaudeBin({ CLAUDE_BIN: '/opt/claude', CLAUDE_CODE_BIN: '/ignored' }) ===
+    '/opt/claude',
+  'CLAUDE_BIN is the only CLI binary name',
+);
+assert(resolveClaudeBin({ CLAUDE_CODE_BIN: '/ignored' }) === 'claude', 'CLAUDE_CODE_BIN is ignored');
+assert(
+  resolveClaudeWorkdir({ CLAUDE_WORKDIR: '/tmp/claude-work', CHATAO_WORKDIR: '/ignored' }) ===
+    '/tmp/claude-work',
+  'CLAUDE_WORKDIR is the only workdir name',
+);
+assert(
+  resolveClaudeWorkdir({ CHATAO_WORKDIR: '/ignored' }) === process.cwd(),
+  'CHATAO_WORKDIR is ignored',
+);
+
+console.log(JSON.stringify({ ok: true, checks: 18 }, null, 2));
