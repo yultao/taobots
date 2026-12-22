@@ -5,7 +5,7 @@ Archive curation for auto-exported timeline segments. Robotao is the archive roo
 Curatao is a **Claude Code bot**, like Devs/Minutes/Specs/Design/Pulls — not a direct model-API client, and never agentao (the company machine has none). Same per-machine switch as the other Claude bots:
 
 - **Home:** `CHATAO_CLAUDE_PROVIDER=ollama` — Claude Code launched on local Ollama, `qwen3` by default (`CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`).
-- **Company:** `CHATAO_CLAUDE_PROVIDER=anthropic` via the sibling chatao `.env` — normal Claude Code login/`ANTHROPIC_*`.
+- **Company:** `CHATAO_CLAUDE_PROVIDER=anthropic` via the taobots `.env` — normal Claude Code login/`ANTHROPIC_*`.
 
 The chatao server is a pure chatroom — it holds no LLM. It captures every completed segment (human ask → bot round, after quiescence) as Markdown in `<exportDir>/_inbox` with `classification: null`. Curatao's deterministic harness watches `_inbox` and does all mechanical work (settle debounce, atomic move, frontmatter, no-overwrite, retry/backoff, attempt recording); the only judgment call — which **existing** project folder, with what confidence — goes to Claude Code through the shared claude-code-bot runtime (`createClaudeRunner`), with Curatao's standing duty (server bots row) plus a narrow strict-JSON instruction in the prompt, so a weak home model only makes the folder/confidence call:
 
@@ -23,7 +23,7 @@ Single instance per export dir: `<exportDir>/.curatao.lock` (stale locks from de
 | `CHATAO_BOT_TOKEN` | no | Roster presence + mention replies + duty prompt. Unset = watcher only. |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined. start-desk pins the live Robotao room. |
 | `CHATAO_WS_URL` / `CHATAO_URL` | no | Defaults `ws://127.0.0.1:8787/ws` / derived. |
-| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` (home) or `anthropic` (company, via sibling chatao `.env`). Exactly the other Claude bots' switch. |
+| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` (home) or `anthropic` (company, via the taobots `.env`). Exactly the other Claude bots' switch. |
 | `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; defaults `qwen3` / `http://127.0.0.1:11434`. |
 | `CLAUDE_BIN` / `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` / `CLAUDE_STREAM` / `CLAUDE_TIMEOUT_MS` / `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` / `CLAUDE_MOCK` / `ANTHROPIC_*` | no | The claude-code-bot env (see sibling `chatao/taobots/claude-code-bot/src/cli.ts`). start-desk launches Curatao like the other Claude bots: workdir `~/Taobots/taobot_curatao`, MCP config written there (empty server map, no skills — classification needs no tools), `CLAUDE_STREAM=1`, skip-permissions default on. `CLAUDE_TIMEOUT_MS` defaults to 180000 here (classification turns are short). |
 | `CHATAO_EXPORT_DIR` / `CHATAO_CONFIG` | no | Export dir resolved exactly like the server: `CHATAO_EXPORT_DIR` env > `~/.chatao/config.json` `exportDir` > `~/.chatao/exports`. Invalid config fails startup naming file + field, same as the server. |
