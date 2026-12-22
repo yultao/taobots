@@ -61,7 +61,6 @@ else
 fi
 
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
-CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
 LOG_DIR="$TAOBOT_HOME/logs"
@@ -141,14 +140,14 @@ while IFS=$'\t' read -r kind token room slug key; do
     openai)
       start_bg "taobot_${slug}" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
+        CHATAO_URL="$CHATAO_URL" \
         npm start -w @taobots/openai-bot
       ;;
     baotao)
       start_bg "taobot_${slug}" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
+        CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
         OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
         OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}" \
@@ -159,8 +158,8 @@ while IFS=$'\t' read -r kind token room slug key; do
       write_mcp "$slug" "$workdir"
       start_bg "taobot_${slug}" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
-        CHATAO_WORKDIR="$workdir" CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
+        CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
         npx tsx "$DESK/claude-bot/src/index.ts"
       ;;
@@ -169,8 +168,8 @@ while IFS=$'\t' read -r kind token room slug key; do
       write_mcp "$slug" "$workdir"
       start_bg "taobot_curatao" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
-        CHATAO_WORKDIR="$workdir" CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
+        CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
         npx tsx "$DESK/curatao-bot/src/index.ts"
       ;;
@@ -179,8 +178,8 @@ while IFS=$'\t' read -r kind token room slug key; do
       mkdir -p "$workdir"
       start_bg "taobot_watcher" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
-        CHATAO_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
+        CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
     *)

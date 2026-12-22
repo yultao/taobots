@@ -17,8 +17,7 @@ Copy [`.env.example`](.env.example). `scripts/start-desk.sh` starts this runtime
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
-| `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
-| `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
+| `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
 | `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
 | `OPENAI_MODEL` | no | Model name. Default `qwen3` |

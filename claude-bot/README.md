@@ -17,7 +17,7 @@ Copy [`.env.example`](.env.example). `scripts/start-desk.sh` starts this runtime
 
 ## Prerequisite
 
-Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`). Without the binary, the process still starts in mock mode.
+Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN`). Without the binary, the process still starts in mock mode.
 
 ## Env
 
@@ -25,14 +25,13 @@ Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
-| `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
-| `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
+| `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `ANTHROPIC_BASE_URL` | no | API endpoint the Claude CLI reads. Change this URL for home vs office |
 | `ANTHROPIC_API_KEY` | no | API key the Claude CLI reads |
 | `ANTHROPIC_AUTH_TOKEN` | no | Bearer token the Claude CLI reads |
 | `ANTHROPIC_MODEL` | no | Model name the Claude CLI reads |
-| `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
-| `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd`. Prefer a per-bot dir such as `$HOME/Taobots/taobot_<slug>` |
+| `CLAUDE_BIN` | no | Default `claude` |
+| `CLAUDE_WORKDIR` | no | Child `cwd`. Prefer a per-bot dir such as `$HOME/Taobots/taobot_<slug>` |
 | `CLAUDE_STREAM=1` | no | Stream thinking, status, and tool events |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `600000`) |
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools` |

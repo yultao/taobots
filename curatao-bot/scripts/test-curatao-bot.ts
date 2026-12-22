@@ -75,7 +75,6 @@ function claudeEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CLAUDE_BIN: fakeClaude,
-    CHATAO_WORKDIR: workdir,
     CLAUDE_WORKDIR: workdir,
     ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
     ANTHROPIC_AUTH_TOKEN: 'ollama',

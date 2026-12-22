@@ -25,7 +25,8 @@ First run baselines screenshots already in the folder. `WATCHER_PROCESS_EXISTING
 | `CHATAO_ROOM_ID` | yes | Minutes room id from provision. |
 | `CHATAO_READER_ID` | to post | Live Reader bot id from provision. |
 | `CHATAO_SCREENSHOT_DIR` / `CHATAO_CONFIG` | no | Folder override / config file location. |
-| `CHATAO_WORKDIR` / `CLAUDE_WORKDIR` | no | Default `~/Taobots/taobot_watcher`. |
+| `CLAUDE_WORKDIR` | no | Default `~/Taobots/taobot_watcher`. |
+| `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 1000 / 1000. |
 | `WATCHER_PROCESS_EXISTING` | no | `1` = hand pre-existing screenshots to Reader on first run. |
 

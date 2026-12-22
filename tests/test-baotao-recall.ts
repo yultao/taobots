@@ -190,7 +190,6 @@ try {
     CHATAO_BOT_TOKEN: botToken,
     CHATAO_ROOM_ID: room.id,
     CHATAO_URL: serverBase,
-    CHATAO_WS_URL: `ws://127.0.0.1:${serverPort}/ws`,
     OPENAI_BASE_URL: agentaoBase,
     OPENAI_MODEL: 'projects',
     OPENAI_API_KEY: 'ollama',
