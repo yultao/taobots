@@ -3,7 +3,7 @@
     "@chatao/protocol": "*",
     "@chatao/sdk": "*",
     "ws": "^8.18.0",
-    "@chatao/claude-code-bot-example": "file:../../chatao/taobots/claude-code-bot"
+    "@taobots/claude-bot": "*"
   },
   "description": "Curatao bot: Claude Code archive curation — files auto-exported timeline segments from <exportDir>/_inbox into existing project folders",
   "devDependencies": {

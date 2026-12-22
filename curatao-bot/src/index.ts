@@ -6,7 +6,7 @@
  * to _inbox with `classification: null`. Curatao is a Claude Code bot
  * like George's other Claude bots: a deterministic harness watches
  * _inbox and does all mechanical work; the folder/confidence judgment
- * goes to Claude Code through the shared claude-code-bot runtime.
+ * goes to Claude Code through the shared claude-bot runtime.
  * Home: CHATAO_CLAUDE_PROVIDER=ollama (Claude Code launched on local
  * Ollama, qwen3 default). Company: anthropic via .env. Same
  * per-machine pattern as Devs/Minutes/etc. — no direct model API
@@ -28,7 +28,7 @@
  *   CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* (anthropic),
  *   CLAUDE_BIN / CLAUDE_WORKDIR / CHATAO_WORKDIR / CLAUDE_STREAM /
  *   CLAUDE_TIMEOUT_MS / CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS /
- *   CLAUDE_MOCK — exactly the claude-code-bot env (see its cli.ts).
+ *   CLAUDE_MOCK — exactly the claude-bot env (see its cli.ts).
  *   start-desk launches Curatao like the other Claude bots: workdir
  *   $TAOBOT_HOME/taobot_curatao with MCP config written there (empty
  *   server map, no skills — classification needs no tools).
@@ -40,7 +40,7 @@
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
-import { createClaudeRunner } from '@chatao/claude-code-bot-example/src/cli.js';
+import { createClaudeRunner } from '@taobots/claude-bot/src/cli.js';
 import { Curatao, INBOX, claudeModelLabel } from './curatao.js';
 import { resolveExportDir } from './export-dir.js';
 

@@ -9,7 +9,7 @@
  * _inbox and does all mechanical work (settle, atomic move,
  * frontmatter, no-overwrite, retry/backoff, attempt recording); the
  * only judgment call — which existing folder, with what confidence —
- * goes to Claude Code via the shared claude-code-bot runtime
+ * goes to Claude Code via the shared claude-bot runtime
  * (createClaudeRunner: CHATAO_CLAUDE_PROVIDER=ollama launches Claude
  * Code on local Ollama qwen3 at home; anthropic at the company, same
  * per-machine .env pattern as Devs/Minutes/etc.). No direct model API
@@ -38,7 +38,7 @@ import path from 'node:path';
 import {
   createClaudeRunner,
   type ClaudeRunner,
-} from '@chatao/claude-code-bot-example/src/cli.js';
+} from '@taobots/claude-bot/src/cli.js';
 
 export const INBOX = '_inbox';
 export const CONFIDENCE_THRESHOLD = 0.7;

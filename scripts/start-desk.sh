@@ -7,7 +7,7 @@
 # Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_* when set,
 # otherwise local default admin / 1234.
 #
-# CHATAO_ROOT  chatao checkout with openai-stream-bot and claude-code-bot
+# CHATAO_ROOT  chatao checkout for protocol and SDK
 #              (default: ../chatao next to this repo)
 # TAOBOTS_ROOT  taobots repo root whose .env is loaded (default: this
 #              repo). Shell vars win over the file. Values are not printed.
@@ -113,7 +113,7 @@ start_bg() {
   shift
   mkdir -p "$LOG_DIR"
   (
-    cd "$CHATAO_ROOT"
+    cd "$DESK"
     "$@" >"$LOG_DIR/${name}.log" 2>&1
   ) &
   PIDS+=("$!")
@@ -122,7 +122,7 @@ start_bg() {
 write_mcp() {
   local slug="$1" workdir="$2"
   mkdir -p "$workdir"
-  if ! npx --no-install tsx "$CHATAO_ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$slug" "$workdir" >/dev/null; then
+  if ! npx --no-install tsx "$DESK/claude-bot/scripts/write-mcp-config.ts" "$slug" "$workdir" >/dev/null; then
     fail "write mcp config failed for $slug"
   fi
 }
@@ -142,7 +142,7 @@ while IFS=$'\t' read -r kind token room slug key; do
       start_bg "taobot_${slug}" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
-        npm start -w @chatao/openai-stream-bot-example
+        npm start -w @taobots/openai-bot
       ;;
     baotao)
       start_bg "taobot_${slug}" \
@@ -152,7 +152,7 @@ while IFS=$'\t' read -r kind token room slug key; do
         OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
         OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
         OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}" \
-        npm start -w @chatao/openai-stream-bot-example
+        npm start -w @taobots/openai-bot
       ;;
     claude)
       workdir="$TAOBOT_HOME/taobot_${slug}"
@@ -162,7 +162,7 @@ while IFS=$'\t' read -r kind token room slug key; do
         CHATAO_URL="$CHATAO_URL" CHATAO_WS_URL="$CHATAO_WS_URL" \
         CHATAO_WORKDIR="$workdir" CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
-        npx tsx "$CHATAO_ROOT/taobots/claude-code-bot/src/index.ts"
+        npx tsx "$DESK/claude-bot/src/index.ts"
       ;;
     curatao)
       workdir="$TAOBOT_HOME/taobot_curatao"
