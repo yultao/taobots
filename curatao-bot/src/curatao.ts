@@ -10,9 +10,9 @@
  * frontmatter, no-overwrite, retry/backoff, attempt recording); the
  * only judgment call — which existing folder, with what confidence —
  * goes to Claude Code via the shared claude-bot runtime
- * (createClaudeRunner: CHATAO_CLAUDE_PROVIDER=ollama launches Claude
- * Code on local Ollama qwen3 at home; anthropic at the company, same
- * per-machine .env pattern as Devs/Minutes/etc.). No direct model API
+ * (createClaudeRunner: the Claude CLI reads ANTHROPIC_BASE_URL,
+ * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL;
+ * home vs office is only different values). No direct model API
  * calls in this bot, and never agentao. On confidence >= 0.7 the
  * harness moves the file there,
  * recording the classification in frontmatter. Anything else stays in
@@ -35,10 +35,13 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { BotRuntimeIdentity } from '@chatao/protocol';
+import type { BotTurn } from '@chatao/sdk';
 import {
   createClaudeRunner,
   type ClaudeRunner,
 } from '@taobots/claude-bot/src/cli.js';
+import { resolveExportDir } from './export-dir.js';
 
 export const INBOX = '_inbox';
 export const CONFIDENCE_THRESHOLD = 0.7;
@@ -53,10 +56,10 @@ const RETRY_MAX_MS = 30 * 60_000;
 export interface CurataoOptions {
   exportDir: string;
   /**
-   * Env for the Claude Code runner (CHATAO_CLAUDE_PROVIDER / MODEL /
-   * OLLAMA_BASE_URL, CLAUDE_BIN / WORKDIR / MOCK / TIMEOUT_MS, …).
-   * Defaults to process.env. A fresh runner is created per attempt so
-   * a Claude CLI that appears later is picked up without a restart.
+   * Env for the Claude Code runner (ANTHROPIC_*, CLAUDE_BIN /
+   * WORKDIR / MOCK / TIMEOUT_MS, …). Defaults to process.env.
+   * A fresh runner is created per attempt so a Claude CLI that
+   * appears later is picked up without a restart.
    */
   env?: NodeJS.ProcessEnv;
   /** Injectable runner factory (tests stub the claude invocation). */
@@ -232,16 +235,14 @@ type ModelVerdict =
       folder: string | null;
       confidence: number;
       topic?: string;
-      /** e.g. claude-code/ollama/qwen3 or claude-code/anthropic */
+      /** e.g. claude-code/qwen3 or claude-code */
       modelLabel: string;
     }
   | { kind: 'error'; error: 'claude-unavailable' | 'bad-response'; modelLabel: string };
 
-/** Frontmatter `model:` value for a runner: runtime/provider/model. */
+/** Frontmatter `model:` value for a runner: runtime plus ANTHROPIC_MODEL when set. */
 export function claudeModelLabel(runner: ClaudeRunner): string {
-  return runner.model
-    ? `claude-code/${runner.provider}/${runner.model}`
-    : `claude-code/${runner.provider}`;
+  return runner.model ? `claude-code/${runner.model}` : 'claude-code';
 }
 
 export class Curatao {
@@ -360,6 +361,7 @@ export class Curatao {
 
   /** Watch _inbox + periodic rescan. Throws if another instance holds the lock. */
   start(): void {
+    if (this.lockPath) return;
     this.acquireLock();
     fs.mkdirSync(this.inboxDir, { recursive: true });
     this.watcher = fs.watch(this.inboxDir, () => this.scheduleScan());
@@ -648,5 +650,98 @@ export class Curatao {
     this.lastAction = `${file} -> ${verdict.folder}/ (confidence ${verdict.confidence} via ${verdict.modelLabel})`;
     this.log(this.lastAction);
     return { file, outcome: 'filed', detail: verdict.folder };
+  }
+}
+
+/** Standing duty this bot follows. Empty uses the server duty. */
+export const duty = '';
+
+function envMs(name: string): number | undefined {
+  const raw = process.env[name]?.trim();
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function runnerEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    CLAUDE_TIMEOUT_MS: process.env.CLAUDE_TIMEOUT_MS?.trim() || '180000',
+  };
+}
+
+let dutyText = '';
+let curatao: Curatao | undefined;
+
+function instance(): Curatao {
+  if (curatao) return curatao;
+  const settleMs = envMs('CURATAO_SETTLE_MS');
+  const scanMs = envMs('CURATAO_SCAN_MS');
+  curatao = new Curatao({
+    exportDir: resolveExportDir(),
+    env: runnerEnv(),
+    getDuty: () => dutyText,
+    ...(settleMs !== undefined ? { settleMs } : {}),
+    ...(scanMs !== undefined ? { scanMs } : {}),
+  });
+  return curatao;
+}
+
+function statusText(): string {
+  const active = instance();
+  const runner = createClaudeRunner(runnerEnv());
+  const folders = active.listProjectFolders();
+  const exportDir = active.exportDir;
+  return [
+    `Curatao status: watching \`${exportDir}/${INBOX}\` via ${claudeModelLabel(runner)} (${runner.mode}).`,
+    `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in _inbox)'}.`,
+    `Pending in _inbox: ${active.pendingCount()}. Filed this run: ${active.filedThisRun}.`,
+    `Last action: ${active.lastAction}.`,
+    'Confident filings (confidence >= 0.7 into an existing folder) move automatically; the rest stay in _inbox with the attempt recorded in frontmatter.',
+  ].join('\n');
+}
+
+/** Runtime identity announced on register. Secrets and local paths stay out. */
+export function runtime(): BotRuntimeIdentity {
+  const probe = createClaudeRunner(runnerEnv());
+  return {
+    implementation: 'claude-code',
+    ...(probe.model ? { model: probe.model } : {}),
+    params: { mode: probe.mode, exportDir: resolveExportDir() },
+  };
+}
+
+/** When mentioned, reply with filing status. Do not start a new filing from chat. */
+export async function reply(turn: BotTurn): Promise<string> {
+  dutyText = turn.duty;
+  return statusText();
+}
+
+/** Watch _inbox and file confident segments into existing project folders. */
+export function start(): void {
+  const active = instance();
+  const probe = createClaudeRunner(runnerEnv());
+  try {
+    active.start();
+  } catch (err) {
+    console.error(`[curatao] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+  console.log(
+    `[curatao] watching ${active.exportDir}/${INBOX} runtime=${claudeModelLabel(probe)} ` +
+      `mode=${probe.mode} workdir=${probe.workdir} ` +
+      `folders=${active.listProjectFolders().join(',') || '(none yet)'} ` +
+      `pending=${active.pendingCount()}`,
+  );
+  if (probe.mode === 'mock') {
+    console.warn(
+      '[curatao] Claude Code unavailable (mock mode: CLAUDE_MOCK set or claude CLI missing) — segments stay in _inbox with backoff until a live runner appears',
+    );
+  }
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      active.stop();
+      process.exit(0);
+    });
   }
 }

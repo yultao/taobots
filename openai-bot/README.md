@@ -1,64 +1,35 @@
-# OpenAI stream bot (`@taobots/openai-bot`)
+# OpenAI bot (`@taobots/openai-bot`)
 
-Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao:
+Desk runtime that streams an OpenAI-compatible Chat Completions response into Chatao.
 
-1. Auto-act (this bot's `mention` / `always`, after the room `mention` / `decide` override, or a human follow-up without @) → start a turn
-2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
-3. One durable `message.send` with the full reply
+Layout:
 
-Name, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty model output stays silent (no durable chat message).
+- `src/index.ts` — `startBot({ duty, reply, runtime })`
+- `src/openai.ts` — duty string and the OpenAI model call
 
-Uses `@chatao/sdk` only — no server changes required.
+The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. Base URL, API key, and model name stay in `OPENAI_*`. Home and office differ only by those values. Empty model output stays silent.
 
-Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
-
-Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TOKEN`. `scripts/start-desk.sh` starts this runtime for desk bots.
+Copy [`.env.example`](.env.example). `scripts/start-desk.sh` starts this runtime for desk bots.
 
 ## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
+| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `OPENAI_API_KEY` | no | Env overrides. With default Ollama base, absent key → placeholder `ollama` (live). Non-Ollama bases need a real key or mock. |
-| `OPENAI_BASE_URL` | no | Default `http://127.0.0.1:11434/v1` (Ollama OpenAI-compatible) |
-| `OPENAI_MODEL` | no | Default `qwen3` |
-| `OPENAI_MOCK=1` | no | Force offline mock (does not call the model) |
+| `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
+| `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
+| `OPENAI_MODEL` | no | Model name. Default `qwen3` |
+| `OPENAI_MOCK=1` | no | Force offline mock |
 
-## Run (local)
-
-```bash
-# server + client: npm run bootstrap:local
-# then create a bot in the UI and:
-npm run dev:server   # if the server is not already up
-CHATAO_BOT_TOKEN=chtb_… \
-npm start -w @taobots/openai-bot
-
-# offline mock instead of Ollama:
-OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_… \
-  npm start -w @taobots/openai-bot
-```
-
-Against a Render deployment (or any remote OpenAI-compatible API):
+## Run
 
 ```bash
-CHATAO_WS_URL=wss://<chatao-server>.onrender.com/ws \
 CHATAO_BOT_TOKEN=chtb_… \
-OPENAI_BASE_URL=https://api.openai.com/v1 \
-OPENAI_API_KEY=sk-… \
-OPENAI_MODEL=gpt-4o-mini \
+OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
+OPENAI_API_KEY=… \
+OPENAI_MODEL=qwen3 \
 npm start -w @taobots/openai-bot
 ```
-
-## Smoke
-
-Needs a running server. Uses a **mock** OpenAI stream by default (`OPENAI_MOCK=1`).
-
-```bash
-npm run dev:server   # other terminal
-npm run smoke -w @taobots/openai-bot
-```
-
-Set `OPENAI_SMOKE_LIVE=1` to exercise a live Completions stream (Ollama defaults work without `OPENAI_API_KEY`; set a key + base/model for other providers).

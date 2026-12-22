@@ -2,11 +2,11 @@
  * Curatao bot (Claude Code runtime, stubbed `claude` invocation):
  * confident filing + frontmatter, low confidence stays, invented
  * folder stays (never created), Claude down stays + backoff retry,
- * bad JSON stays, mock mode never files, anthropic provider passes no
- * --model, re-exported segment re-classifies, no overwrite of a
- * different file, attempt recording prevents reclassify loops,
+ * bad JSON stays, mock mode never files, the Claude child inherits
+ * ANTHROPIC_* unchanged, re-exported segment re-classifies, no overwrite
+ * of a different file, attempt recording prevents reclassify loops,
  * export-dir resolution matches the server, single-instance lock.
- * Real Claude Code / Ollama is Mac-pending; this stubs the CLI.
+ * Real Claude Code is Mac-pending; this stubs the CLI.
  * Run: npm test -w @chatao/curatao-bot
  */
 import assert from 'node:assert/strict';
@@ -48,6 +48,7 @@ writeFileSync(
     'appendFileSync(process.env.FAKE_CLAUDE_RECORD, JSON.stringify({',
     '  args: args.filter((a) => a !== prompt), prompt,',
     '  anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL ?? null,',
+    '  anthropicModel: process.env.ANTHROPIC_MODEL ?? null,',
     '  hasAuthToken: Boolean(process.env.ANTHROPIC_AUTH_TOKEN),',
     "}) + '\\n');",
     'if (existsSync(process.env.FAKE_CLAUDE_DOWN_FILE)) {',
@@ -76,7 +77,9 @@ function claudeEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     CLAUDE_BIN: fakeClaude,
     CHATAO_WORKDIR: workdir,
     CLAUDE_WORKDIR: workdir,
-    CHATAO_CLAUDE_PROVIDER: 'ollama',
+    ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
+    ANTHROPIC_AUTH_TOKEN: 'ollama',
+    ANTHROPIC_MODEL: 'qwen3',
     FAKE_CLAUDE_RECORD: recordPath,
     FAKE_CLAUDE_DOWN_FILE: downPath,
     ...extra,
@@ -92,6 +95,7 @@ interface ClaudeRecord {
   args: string[];
   prompt: string;
   anthropicBaseUrl: string | null;
+  anthropicModel: string | null;
   hasAuthToken: boolean;
 }
 function claudeRecords(): ClaudeRecord[] {
@@ -151,7 +155,7 @@ try {
   const filed1 = readFileSync(path.join(exportDir, 'chatao', f1), 'utf8');
   assert.match(
     filed1,
-    /classification:\n {2}folder: chatao\n {2}confidence: 0\.92\n {2}model: claude-code\/ollama\/qwen3\n {2}by: curatao$/m,
+    /classification:\n {2}folder: chatao\n {2}confidence: 0\.92\n {2}model: claude-code\/qwen3\n {2}by: curatao$/m,
   );
   assert.ok(filed1.includes('Implement auto-export'), 'body verbatim');
   const firstCall = claudeRecords().at(-1)!;
@@ -161,13 +165,10 @@ try {
   );
   assert.ok(firstCall.prompt.includes('Curate the archive'), 'duty in prompt');
   assert.ok(firstCall.prompt.includes('Do not use any tools'), 'no-tools instruction');
-  assert.deepEqual(
-    firstCall.args.slice(firstCall.args.indexOf('--model'), firstCall.args.indexOf('--model') + 2),
-    ['--model', 'qwen3'],
-    'ollama provider passes --model qwen3',
-  );
+  assert.ok(!firstCall.args.includes('--model'), 'CLI reads ANTHROPIC_MODEL; bot does not force --model');
   assert.equal(firstCall.anthropicBaseUrl, 'http://127.0.0.1:11434');
-  assert.ok(firstCall.hasAuthToken, 'ollama auth token set for Claude child');
+  assert.equal(firstCall.anthropicModel, 'qwen3');
+  assert.ok(firstCall.hasAuthToken, 'ANTHROPIC_AUTH_TOKEN inherited by Claude child');
 
   // (2) Low confidence → stays, attempt recorded, no reclassify loop.
   const f2 = segmentFile('aaaa0002', 'What is the weather?', 'Sunny.');
@@ -258,10 +259,15 @@ try {
     '# Manual\n',
   );
 
-  // (7) Anthropic provider (company): no --model forced, no Ollama env.
+  // (7) Office Anthropic endpoint: inherit ANTHROPIC_* ; no forced --model.
   const anthropic = new Curatao({
     exportDir,
-    env: claudeEnv({ CHATAO_CLAUDE_PROVIDER: 'anthropic' }),
+    env: claudeEnv({
+      ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+      ANTHROPIC_API_KEY: 'office-key',
+      ANTHROPIC_AUTH_TOKEN: '',
+      ANTHROPIC_MODEL: '',
+    }),
     settleMs: 0,
     retryBaseMs: 1_000,
     now: () => nowMs,
@@ -272,10 +278,11 @@ try {
   assert.equal(results.find((r) => r.file === f7)?.outcome, 'filed');
   assert.match(
     readFileSync(path.join(exportDir, 'chatao', f7), 'utf8'),
-    / {2}model: claude-code\/anthropic\n {2}by: curatao$/m,
+    / {2}model: claude-code\n {2}by: curatao$/m,
   );
   const anthropicCall = claudeRecords().at(-1)!;
-  assert.ok(!anthropicCall.args.includes('--model'), 'anthropic: no forced --model');
+  assert.ok(!anthropicCall.args.includes('--model'), 'office: no forced --model');
+  assert.equal(anthropicCall.anthropicBaseUrl, 'https://api.anthropic.com');
 
   // (8) Mock mode (CLAUDE_MOCK / claude missing) never files.
   const mock = new Curatao({

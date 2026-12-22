@@ -24,6 +24,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { BotTurn } from '@chatao/sdk';
+import { ChataoBot } from '@chatao/sdk';
+import { resolveScreenshotDir, resolveWorkdir } from './screenshot-dir.js';
 export const DEFAULT_QUIET_MS = 1_000;
 export const DEFAULT_SCAN_MS = 1_000;
 const DEFAULT_SETTLE_MS = 500;
@@ -237,6 +240,7 @@ export class Watcher {
   }
 
   start(): void {
+    if (this.lockPath) return;
     this.acquireLock();
     fs.mkdirSync(this.screenshotDir, { recursive: true });
     const scan = () => void this.scanOnce().catch((err) => this.log(`scan failed: ${err instanceof Error ? err.message : String(err)}`));
@@ -320,5 +324,123 @@ export class Watcher {
     this.lastAction = `handed ${files.length} screenshot(s) to Reader (${files.map((f) => f.name).join(', ')})`;
     this.log(this.lastAction);
     return 'posted';
+  }
+}
+
+/** Standing duty this bot follows. Empty uses the server duty. */
+export const duty = '';
+
+function envMs(name: string): number | undefined {
+  const raw = process.env[name]?.trim();
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+let watcher: Watcher | undefined;
+let poster: ChataoBot | undefined;
+let posterReady = false;
+let screenshotDir = '';
+
+function instance(): Watcher {
+  if (watcher) return watcher;
+  const workdir = resolveWorkdir();
+  screenshotDir = resolveScreenshotDir({ workdir });
+  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  if (!roomId) {
+    throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
+  }
+  const quietMs = envMs('WATCHER_QUIET_MS');
+  const scanMs = envMs('WATCHER_SCAN_MS');
+  watcher = new Watcher({
+    screenshotDir,
+    workdir,
+    ...(quietMs !== undefined ? { quietMs } : {}),
+    ...(scanMs !== undefined ? { scanMs } : {}),
+    processExisting: process.env.WATCHER_PROCESS_EXISTING === '1',
+    post: async (text) => {
+      if (!poster || !posterReady) throw new Error('not connected to chatao');
+      await poster.sendMessageAndWait({ roomId, text });
+    },
+  });
+  return watcher;
+}
+
+function statusText(): string {
+  const active = instance();
+  return [
+    `Watcher status: watching \`${screenshotDir}\`, ` +
+      `1s quiet-period batching, handing new screenshots to Reader in Minutes.`,
+    `Pending screenshots: ${active.pendingCount()}. Batches handed off this run: ${active.postedThisRun}.`,
+    `Last action: ${active.lastAction}.`,
+    'Configure the folder with `screenshotDir` in ~/.chatao/config.json or CHATAO_SCREENSHOT_DIR; ' +
+      'unconfigured it is the bot workdir screenshots/ subfolder.',
+  ].join('\n');
+}
+
+async function connectPoster(): Promise<void> {
+  const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
+  if (!botToken || poster) return;
+  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  if (!roomId) return;
+  const wsUrl =
+    process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
+  const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
+  poster = new ChataoBot({
+    wsUrl,
+    ...(httpUrl ? { httpUrl } : {}),
+    botToken,
+    runtime: {
+      implementation: 'watcher-bot',
+      params: { screenshotDir: screenshotDir || resolveScreenshotDir({ workdir: resolveWorkdir() }) },
+    },
+    roomIds: [roomId],
+  });
+  poster.start();
+  try {
+    await poster.waitUntilConnected();
+    posterReady = true;
+  } catch (err) {
+    console.warn(
+      `[watcher] chat connect failed (${err instanceof Error ? err.message : String(err)}) — batches stay pending`,
+    );
+  }
+}
+
+/** When mentioned, reply with watcher status. Screenshot handoff is not a chat turn. */
+export async function reply(_turn: BotTurn): Promise<string> {
+  return statusText();
+}
+
+/** Watch the screenshot folder and post one hint per quiet-period batch. */
+export async function start(): Promise<void> {
+  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  if (!roomId) {
+    console.error('[watcher] CHATAO_ROOM_ID is required (Minutes room id from provision)');
+    process.exit(1);
+  }
+  if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
+    console.warn(
+      '[watcher] CHATAO_BOT_TOKEN unset — watching, but batches stay pending until a token is set',
+    );
+  }
+  const active = instance();
+  await connectPoster();
+  try {
+    active.start();
+  } catch (err) {
+    console.error(`[watcher] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+  console.log(
+    `[watcher] watching ${screenshotDir} workdir=${active.workdir} room=${roomId} ` +
+      `pending=${active.pendingCount()}`,
+  );
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      active.stop();
+      poster?.stop();
+      process.exit(0);
+    });
   }
 }
