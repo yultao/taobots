@@ -1,6 +1,6 @@
 /**
  * Baotao recall wiring: public server (no seed) + HTTP-created Baotao
- * and Robotao + real openai-stream-bot process + mock agentao endpoint.
+ * and Robotao + real openai-bot process + mock agentao endpoint.
  * Proves the bot sends model "projects" to the configured base URL with
  * the recall duty as system prompt, answers in Robotao without an
  * @mention (autoAct=always, room decide), and the segment auto-exports.
@@ -84,8 +84,8 @@ async function freePort(): Promise<number> {
 }
 
 const children: ChildProcess[] = [];
-function run(name: string, args: string[], env: NodeJS.ProcessEnv): ChildProcess {
-  const child = spawn(tsx, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+function run(name: string, args: string[], env: NodeJS.ProcessEnv, cwd = root): ChildProcess {
+  const child = spawn(tsx, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout?.on('data', (d: Buffer) => process.stdout.write(`[${name}] ${d}`));
   child.stderr?.on('data', (d: Buffer) => process.stderr.write(`[${name}] ${d}`));
   children.push(child);
@@ -185,7 +185,7 @@ try {
   });
   assert.equal(invited.status, 201, `invite failed: ${JSON.stringify(invited.json)}`);
 
-  run('baotao', ['taobots/openai-stream-bot/src/index.ts'], {
+  run('baotao', ['openai-bot/src/index.ts'], {
     ...process.env,
     CHATAO_BOT_TOKEN: botToken,
     CHATAO_ROOM_ID: room.id,
@@ -194,7 +194,7 @@ try {
     OPENAI_BASE_URL: agentaoBase,
     OPENAI_MODEL: 'projects',
     OPENAI_API_KEY: 'ollama',
-  });
+  }, deskRoot);
   await new Promise((resolve) => setTimeout(resolve, 2_000));
 
   const ask = await api(`/api/rooms/${room.id}/messages`, {
