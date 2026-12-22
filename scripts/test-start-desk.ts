@@ -24,9 +24,12 @@ assert.match(startSrc, /started bot/);
 assert.match(startSrc, /READY —/);
 assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
-assert.match(startSrc, /CHATAO_ENV_FILE/);
-assert.match(startSrc, /loaded \$CHATAO_ENV_FILE/);
-assert.match(startSrc, /no env file at \$CHATAO_ENV_FILE/);
+assert.match(startSrc, /TAOBOTS_ROOT/);
+assert.match(startSrc, /TAOBOTS_ENV_FILE="\$TAOBOTS_ROOT\/\.env"/);
+assert.match(startSrc, /loaded \$TAOBOTS_ENV_FILE/);
+assert.match(startSrc, /no env file at \$TAOBOTS_ENV_FILE/);
+assert.doesNotMatch(startSrc, /CHATAO_ENV_FILE/);
+assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
@@ -135,11 +138,13 @@ function waitReady(child: ChildProcess): Promise<string> {
 async function main() {
   const work = mkdtempSync(path.join(tmpdir(), 'chatao-start-desk-'));
   const fakeRoot = path.join(work, 'chatao');
+  const fakeTaobots = path.join(work, 'taobots-root');
   mkdirSync(fakeRoot);
+  mkdirSync(fakeTaobots);
   writeFileSync(path.join(fakeRoot, 'package.json'), '{"name":"chatao"}\n');
   const healthFail = spawnSync('bash', [startDesk], {
     encoding: 'utf8',
-    env: { ...process.env, CHATAO_URL: 'http://127.0.0.1:1', CHATAO_ROOT: fakeRoot },
+    env: { ...process.env, CHATAO_URL: 'http://127.0.0.1:1', CHATAO_ROOT: fakeRoot, TAOBOTS_ROOT: fakeTaobots },
   });
   assert.notEqual(healthFail.status, 0);
   assert.match(`${healthFail.stdout}${healthFail.stderr}`, /health check failed/);
@@ -152,6 +157,7 @@ async function main() {
     ...process.env,
     PATH: `${path.join(work, 'bin')}:${process.env.PATH}`,
     CHATAO_ROOT: fakeRoot,
+    TAOBOTS_ROOT: fakeTaobots,
     CHATAO_URL: mock.url,
     CHATAO_DESK_STATE: statePath,
     TAOBOT_HOME: path.join(work, 'taobots'),
@@ -173,7 +179,7 @@ async function main() {
     const first = spawn('bash', [startDesk], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const firstOut = await waitReady(first);
     first.kill('SIGTERM');
-    assert.match(firstOut, /no env file at /);
+    assert.match(firstOut, new RegExp(`no env file at ${path.join(fakeTaobots, '.env').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(firstOut, /health check ok/);
     assert.match(firstOut, /login\/provision as admin/);
     assert.match(firstOut, /provision: login ok as admin/);
@@ -192,7 +198,17 @@ async function main() {
     assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(reuseOut.includes('bot-secret-token-'), false);
 
-    const envFile = path.join(fakeRoot, '.env');
+    writeFileSync(
+      path.join(fakeRoot, '.env'),
+      [
+        'OPENAI_MODEL=chatao-file-model',
+        'CHATAO_CLAUDE_PROVIDER=from-chatao',
+        'CHATAO_ADMIN_USERNAME=chataoadmin',
+        'CHATAO_ADMIN_PASSWORD=chatao-secret-pass',
+        '',
+      ].join('\n'),
+    );
+    const envFile = path.join(fakeTaobots, '.env');
     writeFileSync(
       envFile,
       [
@@ -228,8 +244,10 @@ async function main() {
     fromFile.kill('SIGTERM');
     assert.match(fromFileOut, new RegExp(`loaded ${envFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(fromFileOut, /login\/provision as deskadmin/);
+    assert.doesNotMatch(fromFileOut, /login\/provision as chataoadmin/);
     assert.equal(fromFileOut.includes('desk-secret-pass'), false);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
+    assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
     const dump = readFileSync(envDump, 'utf8');
     assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
     assert.match(dump, /^CHATAO_CLAUDE_PROVIDER=anthropic$/m);
@@ -237,14 +255,14 @@ async function main() {
     assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
     assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
     assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
+    assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
+    assert.doesNotMatch(dump, /^CHATAO_CLAUDE_PROVIDER=from-chatao$/m);
 
-    const overrideFile = path.join(work, 'override.env');
-    writeFileSync(overrideFile, 'OPENAI_MODEL=from-file\nCHATAO_CLAUDE_PROVIDER=from-file\n');
+    writeFileSync(envFile, 'OPENAI_MODEL=from-file\nCHATAO_CLAUDE_PROVIDER=from-file\n');
     writeFileSync(envDump, '');
     const override = spawn('bash', [startDesk], {
       env: {
         ...env,
-        CHATAO_ENV_FILE: overrideFile,
         OPENAI_MODEL: 'from-shell',
         CHATAO_CLAUDE_PROVIDER: 'from-shell',
       },

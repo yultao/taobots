@@ -10,7 +10,8 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | --- | --- |
 | `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. |
 | `scripts/provision.mjs` | Login or register, then `POST /api/bots`, `POST /api/flows`, `POST /api/rooms`, invite, assign flow. Writes `desk-state.json` with live ids and tokens. |
-| `scripts/start-desk.sh` | Runs provision when needed, then starts the desk bots. |
+| `.env.example` | Desk env template. Copy to gitignored `.env` in this repo. |
+| `scripts/start-desk.sh` | Runs provision when needed, then starts the desk bots. Loads `$TAOBOTS_ROOT/.env`. |
 | `scripts/launch.json` | Which runtime starts each catalog bot. |
 | `watcher-bot` | Minutes screenshot intake. |
 | `curatao-bot` | Robotao archive filing. |
@@ -53,7 +54,7 @@ bash scripts/start-desk.sh
 
 `provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). A second start reuses that file and does not recreate rooms or bots. Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database. Startup logs the health check, login or reuse, each bot name, and failures. Passwords and bot tokens are not printed. When every desk bot has started, the script prints `READY` with the bot count.
 
-`start-desk.sh` loads the same env file as public `scripts/start-all.sh`: `CHATAO_ENV_FILE` when set, otherwise `$CHATAO_ROOT/.env` (default `../chatao/.env`). Variables already set in the shell win over the file. After load, desk bots see `OPENAI_*`, `CHATAO_CLAUDE_*`, `BAOTAO_OPENAI_*`, and the admin vars from that file. The script logs that the file was loaded, or that none was found, and does not print values.
+Copy `.env.example` to `.env` in this repo. `start-desk.sh` loads `$TAOBOTS_ROOT/.env` (default: this repo root). It does not load `../chatao/.env`. Variables already set in the shell win over the file. After load, desk bots see `OPENAI_*`, `CHATAO_CLAUDE_*`, `BAOTAO_OPENAI_*`, and the admin vars from that file. The script logs that the taobots `.env` was loaded, or that none was found, and does not print values. `CHATAO_ROOT` still defaults to `../chatao` for the SDK and example bot runtimes. `.env` stays gitignored.
 
 Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, default agentao on `127.0.0.1:8325`). Curatao and the Claude seats use the same `CHATAO_CLAUDE_*` switch as the public Claude example.
 

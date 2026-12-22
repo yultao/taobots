@@ -9,12 +9,12 @@
 #
 # CHATAO_ROOT  chatao checkout with openai-stream-bot and claude-code-bot
 #              (default: ../chatao next to this repo)
-# CHATAO_ENV_FILE — env file to load (default: $CHATAO_ROOT/.env). Same
-#              file as scripts/start-all.sh. Shell vars win over the file.
-#              Values are not printed.
+# TAOBOTS_ROOT  taobots repo root whose .env is loaded (default: this
+#              repo). Shell vars win over the file. Values are not printed.
 set -euo pipefail
 
 DESK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TAOBOTS_ROOT="${TAOBOTS_ROOT:-$DESK}"
 if [[ -z "${CHATAO_ROOT:-}" ]]; then
   if [[ ! -d "$DESK/../chatao" ]]; then
     printf 'start-desk: %s\n' "CHATAO_ROOT is unset and $DESK/../chatao is not a directory" >&2
@@ -30,10 +30,10 @@ if [[ ! -f "$CHATAO_ROOT/package.json" ]]; then
   fail "CHATAO_ROOT=$CHATAO_ROOT is not a chatao checkout"
 fi
 
-# Same loader as scripts/start-all-impl.sh: skip keys already set in the
-# shell, do not print values.
-CHATAO_ENV_FILE="${CHATAO_ENV_FILE:-$CHATAO_ROOT/.env}"
-if [[ -f "$CHATAO_ENV_FILE" ]]; then
+# Skip keys already set in the shell. Do not print values.
+# Load only the taobots repo .env, not the sibling chatao checkout.
+TAOBOTS_ENV_FILE="$TAOBOTS_ROOT/.env"
+if [[ -f "$TAOBOTS_ENV_FILE" ]]; then
   while IFS= read -r _env_line || [[ -n "$_env_line" ]]; do
     _env_line="${_env_line%$'\r'}"
     _env_line="${_env_line#"${_env_line%%[![:space:]]*}"}"
@@ -53,11 +53,11 @@ if [[ -f "$CHATAO_ENV_FILE" ]]; then
       printf -v "$_env_key" '%s' "$_env_value"
       export "$_env_key"
     fi
-  done < "$CHATAO_ENV_FILE"
+  done < "$TAOBOTS_ENV_FILE"
   unset _env_line _env_key _env_value
-  log "loaded $CHATAO_ENV_FILE"
+  log "loaded $TAOBOTS_ENV_FILE"
 else
-  log "no env file at $CHATAO_ENV_FILE"
+  log "no env file at $TAOBOTS_ENV_FILE"
 fi
 
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"

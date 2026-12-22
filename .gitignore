@@ -2,3 +2,4 @@ node_modules/
 desk-state.json
 .env
 .env.*
+!.env.example
