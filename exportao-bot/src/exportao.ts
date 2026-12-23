@@ -1,9 +1,11 @@
 /**
  * Exportao: watch durable messages in the rooms this bot belongs to and
  * write each completed human-ask segment as the same verbatim Markdown the
- * Chatao server auto-export writes, into <exportDir>/_inbox for Curatao to file.
+ * Chatao server auto-export writes, into this bot's work directory for
+ * Curatao to file.
  *
  * No model. Joins only membership rooms. Other rooms are ignored.
+ * Does not read the Chatao export path.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -18,8 +20,9 @@ import {
 } from '@chatao/protocol';
 import { ChataoBot, listBotRooms } from '@chatao/sdk';
 
-export const INBOX = '_inbox';
 export const DEFAULT_DEBOUNCE_MS = 90_000;
+export const DEFAULT_WORKDIR_NAME = 'taobot_exportao';
+export const CURATAO_WORKDIR_NAME = 'taobot_curatao';
 
 export interface ExportaoRoom {
   id: string;
@@ -28,9 +31,10 @@ export interface ExportaoRoom {
 
 export interface ExportaoOptions {
   rooms: readonly ExportaoRoom[];
-  exportDir: string;
+  workdir: string;
+  /** Curatao filing output. Late rewrites remove stale copies here. */
+  archiveDir?: string;
   debounceMs?: number;
-  workdir?: string;
   log?: (msg: string) => void;
 }
 
@@ -43,40 +47,27 @@ interface PendingSegment {
   needsExport?: boolean;
 }
 
-/** Export-dir resolution, same rules as Curatao and the server. */
-export function resolveExportDir(opts?: {
+function expandPath(raw: string, homeDir: string): string {
+  if (raw === '~') return homeDir;
+  if (raw.startsWith('~/')) return path.join(homeDir, raw.slice(2));
+  return path.resolve(raw);
+}
+
+/** Ledger and segment Markdown live here. Default ~/Taobots/taobot_exportao. */
+export function resolveWorkdir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
 }): string {
   const env = opts?.env ?? process.env;
   const homeDir = opts?.homeDir ?? os.homedir();
-  const fromEnv = env.CHATAO_EXPORT_DIR?.trim();
+  const fromEnv = env.CLAUDE_WORKDIR?.trim();
   if (fromEnv) return expandPath(fromEnv, homeDir);
-  const configFile = expandPath(
-    env.CHATAO_CONFIG?.trim() || path.join(homeDir, '.chatao', 'config.json'),
-    homeDir,
-  );
-  let text: string;
-  try {
-    text = fs.readFileSync(configFile, 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return path.join(homeDir, '.chatao', 'exports');
-    }
-    throw new Error(`config file ${configFile}: cannot read (${(err as Error).message})`);
-  }
-  const parsed = JSON.parse(text) as { exportDir?: unknown };
-  if (parsed.exportDir === undefined) return path.join(homeDir, '.chatao', 'exports');
-  if (typeof parsed.exportDir !== 'string' || !parsed.exportDir.trim()) {
-    throw new Error(`config file ${configFile}: field "exportDir" must be a non-empty string`);
-  }
-  return expandPath(parsed.exportDir.trim(), homeDir);
+  return path.join(homeDir, 'Taobots', DEFAULT_WORKDIR_NAME);
 }
 
-function expandPath(raw: string, homeDir: string): string {
-  if (raw === '~') return homeDir;
-  if (raw.startsWith('~/')) return path.join(homeDir, raw.slice(2));
-  return path.resolve(raw);
+/** Curatao filing output, sibling of this workdir. */
+export function resolveArchiveDir(workdir: string): string {
+  return path.join(path.dirname(workdir), CURATAO_WORKDIR_NAME);
 }
 
 function previewText(text: string, max = 72): string {
@@ -136,10 +127,10 @@ function pendingKey(roomId: string, correlationId: string): string {
 }
 
 export class Exportao {
-  readonly exportDir: string;
+  readonly workdir: string;
+  readonly archiveDir: string;
   private readonly rooms = new Map<string, string>();
   private readonly debounceMs: number;
-  private readonly workdir: string | undefined;
   private readonly log: (msg: string) => void;
   private readonly messages = new Map<string, RoomMessage>();
   private readonly pending = new Map<string, PendingSegment>();
@@ -148,9 +139,9 @@ export class Exportao {
   constructor(opts: ExportaoOptions) {
     if (opts.rooms.length === 0) throw new Error('Exportao needs at least one room');
     for (const room of opts.rooms) this.rooms.set(room.id, room.name);
-    this.exportDir = opts.exportDir;
-    this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.workdir = opts.workdir;
+    this.archiveDir = opts.archiveDir ?? resolveArchiveDir(opts.workdir);
+    this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.log = opts.log ?? ((msg) => console.log(`[exportao] ${msg}`));
     this.loadLedger();
   }
@@ -280,54 +271,57 @@ export class Exportao {
       extraFrontmatter: ['auto: true', `segment: ${correlationId}`, 'classification: null'],
     });
 
-    const inboxDir = path.join(this.exportDir, INBOX);
-    fs.mkdirSync(inboxDir, { recursive: true });
-    const inboxPath = path.join(inboxDir, filename);
-    const tmpPath = path.join(inboxDir, `.tmp-${process.pid}-${segmentHash(filename)}`);
+    fs.mkdirSync(this.workdir, { recursive: true });
+    const destPath = path.join(this.workdir, filename);
+    const tmpPath = path.join(this.workdir, `.tmp-${process.pid}-${segmentHash(filename)}`);
     fs.writeFileSync(tmpPath, markdown, 'utf8');
-    fs.renameSync(tmpPath, inboxPath);
-    this.removeStaleCopies(filename, inboxPath);
-    this.log(`exported room=${roomName} segment=${correlationId} -> ${inboxPath}`);
+    fs.renameSync(tmpPath, destPath);
+    this.removeStaleCopies(filename, destPath);
+    this.log(`exported room=${roomName} segment=${correlationId} -> ${destPath}`);
   }
 
   private removeStaleCopies(filename: string, keepPath: string): void {
     const suffix = `-${segmentHash(filename)}.md`;
+    this.removeMatching(this.workdir, suffix, keepPath);
     let entries: fs.Dirent[];
     try {
-      entries = fs.readdirSync(this.exportDir, { withFileTypes: true });
+      entries = fs.readdirSync(this.archiveDir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-      const dir = path.join(this.exportDir, entry.name);
-      let files: string[];
+      this.removeMatching(path.join(this.archiveDir, entry.name), suffix, keepPath);
+    }
+  }
+
+  private removeMatching(dir: string, suffix: string, keepPath: string): void {
+    let files: string[];
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const file of files) {
+      if (!file.endsWith(suffix)) continue;
+      if (!/^\d{4}-\d{2}-\d{2}-\d{4}-.+-[0-9a-f]{8}\.md$/.test(file)) continue;
+      const candidate = path.join(dir, file);
+      if (candidate === keepPath) continue;
       try {
-        files = fs.readdirSync(dir);
+        fs.unlinkSync(candidate);
       } catch {
-        continue;
-      }
-      for (const file of files) {
-        if (!file.endsWith(suffix)) continue;
-        if (!/^\d{4}-\d{2}-\d{2}-\d{4}-.+-[0-9a-f]{8}\.md$/.test(file)) continue;
-        const candidate = path.join(dir, file);
-        if (candidate === keepPath) continue;
-        try {
-          fs.unlinkSync(candidate);
-        } catch {
-          // Best effort.
-        }
+        // Best effort.
       }
     }
   }
 
-  private ledgerPath(): string | undefined {
-    return this.workdir ? path.join(this.workdir, 'messages.json') : undefined;
+  private ledgerPath(): string {
+    return path.join(this.workdir, 'messages.json');
   }
 
   private loadLedger(): void {
     const file = this.ledgerPath();
-    if (!file || !fs.existsSync(file)) return;
+    if (!fs.existsSync(file)) return;
     try {
       const rows = JSON.parse(fs.readFileSync(file, 'utf8')) as RoomMessage[];
       for (const row of rows) {
@@ -340,7 +334,6 @@ export class Exportao {
 
   private saveLedger(): void {
     const file = this.ledgerPath();
-    if (!file) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const rows = [...this.messages.values()].sort((a, b) =>
       a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
@@ -354,13 +347,6 @@ function envMs(name: string): number | undefined {
   if (!raw) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
-}
-
-function resolveWorkdir(): string {
-  return (
-    process.env.CLAUDE_WORKDIR?.trim() ||
-    path.join(os.homedir(), 'Taobots', 'taobot_exportao')
-  );
 }
 
 /** Join membership rooms and export their completed human-ask segments. */
@@ -381,7 +367,6 @@ export async function start(): Promise<void> {
   fs.mkdirSync(workdir, { recursive: true });
   const exporter = new Exportao({
     rooms: memberships.map((room) => ({ id: room.id, name: room.name })),
-    exportDir: resolveExportDir(),
     workdir,
     ...(debounceMs !== undefined ? { debounceMs } : {}),
   });
@@ -411,7 +396,7 @@ export async function start(): Promise<void> {
   for (const roomId of roomIds) await bot.joinRoom(roomId);
   const names = memberships.map((room) => room.name).join(',');
   console.log(
-    `[exportao] watching rooms=${names} inbox=${exporter.exportDir}/${INBOX}`,
+    `[exportao] watching rooms=${names} out=${exporter.workdir}`,
   );
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {

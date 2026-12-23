@@ -5,7 +5,7 @@
     "ws": "^8.18.0",
     "@taobots/claude-bot": "*"
   },
-  "description": "Curatao bot: Claude Code archive curation — files auto-exported timeline segments from <exportDir>/_inbox into existing project folders",
+  "description": "Curatao bot: Claude Code archive curation — files auto-exported timeline segments from the Exportao work directory into existing project folders in the Curatao work directory",
   "devDependencies": {
     "@types/node": "^22.10.5",
     "@types/ws": "^8.5.13",

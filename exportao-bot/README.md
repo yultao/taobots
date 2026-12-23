@@ -1,13 +1,15 @@
 # Exportao bot (`@taobots/exportao-bot`)
 
-Room export with no model. One Exportao joins Specs, Design, Pulls, Devs, and Minutes, watches those rooms' durable messages, and when a human-ask segment finishes writes the same verbatim Markdown the Chatao server auto-export writes, into `<exportDir>/_inbox`. Curatao files those files and stays cross-room.
+Room export with no model. One Exportao joins Specs, Design, Pulls, Devs, and Minutes, watches those rooms' durable messages, and when a human-ask segment finishes writes the same verbatim Markdown the Chatao server auto-export writes, into this bot's work directory (`~/Taobots/taobot_exportao` by default). Curatao files those files and stays cross-room.
 
 Layout:
 
 - `src/index.ts` — startup line and `start()`
 - `src/exportao.ts` — room watch and Markdown write
 
-The desk launches one Exportao. Seating is the catalog room members plus `scripts/launch.json`. The process joins its memberships and does not export Glass or any other room. Curatao still files every room's `_inbox` Markdown.
+The desk launches one Exportao. Seating is the catalog room members plus `scripts/launch.json`. The process joins its memberships and does not export Glass or any other room. Curatao still files every room's Markdown from the Exportao work directory.
+
+Exportao does not read `CHATAO_EXPORT_DIR`, `CHATAO_CONFIG`, or `~/.chatao/config.json`.
 
 ## Env
 
@@ -15,8 +17,7 @@ The desk launches one Exportao. Seating is the catalog room members plus `script
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Token from desk provision. |
 | `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. |
-| `CHATAO_EXPORT_DIR` / `CHATAO_CONFIG` | no | Export dir resolved like Curatao. |
-| `CLAUDE_WORKDIR` | no | Ledger workdir. start-desk sets `$TAOBOT_HOME/taobot_exportao`. |
+| `CLAUDE_WORKDIR` | no | Work directory for the ledger and segment Markdown. Default `~/Taobots/taobot_exportao`. start-desk sets `$TAOBOT_HOME/taobot_exportao`. |
 | `EXPORTAO_DEBOUNCE_MS` | no | Quiescence wait. Default 90000. |
 
 ## Run

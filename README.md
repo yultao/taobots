@@ -16,8 +16,8 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | `claude-bot` | Local Claude Code runtime (`@taobots/claude-bot`). `src/index.ts` starts the bot; `src/claude.ts` calls Claude Code. |
 | `openai-bot` | Local OpenAI-compatible stream runtime (`@taobots/openai-bot`). `src/index.ts` starts the bot; `src/openai.ts` calls the OpenAI-compatible API. |
 | `watcher-bot` | Minutes screenshot intake. |
-| `curatao-bot` | Cross-room archive filing. Depends on the local `claude-bot`. |
-| `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, and Minutes. Watches those rooms and writes `_inbox` Markdown. No model. |
+| `curatao-bot` | Cross-room archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
+| `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, and Minutes. Watches those rooms and writes segment Markdown into `~/Taobots/taobot_exportao`. No model. |
 
 Public Chatao still provides the server, client, protocol, and SDK. `CHATAO_ROOT` defaults to `../chatao`. Protocol and SDK still resolve from `file:../chatao/packages/*` until those packages are published. Build those packages from current chatao main, which includes `startBot`. The desk launches `claude-bot` and `openai-bot` from this repo.
 

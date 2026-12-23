@@ -1,7 +1,8 @@
 /**
- * Exportao: one bot watches membership rooms, writes Markdown into _inbox,
- * ignores other rooms, skips bot-only chains, force-closes on a new human
- * root, late-reply rewrite, no model. Run: npm test -w @taobots/exportao-bot
+ * Exportao: one bot watches membership rooms, writes Markdown into its
+ * work directory, ignores other rooms, skips bot-only chains, force-closes
+ * on a new human root, late-reply rewrite, no model.
+ * Run: npm test -w @taobots/exportao-bot
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RoomMessage } from '@chatao/protocol';
-import { Exportao } from '../src/exportao.js';
+import { Exportao, resolveArchiveDir, resolveWorkdir } from '../src/exportao.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const indexSrc = readFileSync(path.join(root, 'src/index.ts'), 'utf8');
@@ -21,6 +22,7 @@ assert.match(exportaoSrc, /autoJoinMemberships: false/);
 assert.match(exportaoSrc, /listBotRooms/);
 assert.doesNotMatch(exportaoSrc, /CHATAO_ROOM_ID/);
 assert.doesNotMatch(exportaoSrc, /autoExport/);
+assert.doesNotMatch(exportaoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir/);
 
 const desk = path.resolve(root, '..');
 const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as {
@@ -59,13 +61,33 @@ for (const room of rooms) {
   }
 }
 const curatao = readFileSync(path.join(desk, 'catalog/bots/curatao.md'), 'utf8');
-assert.match(curatao, /_inbox/);
+assert.match(curatao, /Exportao work directory|taobot_exportao/);
 assert.doesNotMatch(curatao, /only Robotao|only its own room|only this room/i);
+assert.doesNotMatch(curatao, /_inbox/);
+
+const home = path.join(tmpdir(), 'exportao-home-unused');
+assert.equal(
+  resolveWorkdir({ env: {}, homeDir: home }),
+  path.join(home, 'Taobots', 'taobot_exportao'),
+);
+assert.equal(
+  resolveWorkdir({
+    env: { CLAUDE_WORKDIR: '~/custom-exportao', CHATAO_EXPORT_DIR: '/tmp/chatao-exports' },
+    homeDir: home,
+  }),
+  path.join(home, 'custom-exportao'),
+  'CLAUDE_WORKDIR wins; CHATAO_EXPORT_DIR is ignored',
+);
+assert.equal(
+  resolveArchiveDir(path.join(home, 'Taobots', 'taobot_exportao')),
+  path.join(home, 'Taobots', 'taobot_curatao'),
+);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-exportao-'));
-const exportDir = path.join(dir, 'exports');
-mkdirSync(path.join(exportDir, '_inbox'), { recursive: true });
-mkdirSync(path.join(exportDir, 'chatao'), { recursive: true });
+const workdir = path.join(dir, 'taobot_exportao');
+const archiveDir = path.join(dir, 'taobot_curatao');
+mkdirSync(workdir, { recursive: true });
+mkdirSync(path.join(archiveDir, 'chatao'), { recursive: true });
 
 const roomId = 'room_devs';
 const specsRoom = 'room_specs';
@@ -83,19 +105,19 @@ function msg(
   };
 }
 
-function inboxFiles(): string[] {
-  return readdirSync(path.join(exportDir, '_inbox')).filter((f) => f.endsWith('.md')).sort();
+function outFiles(): string[] {
+  return readdirSync(workdir).filter((f) => f.endsWith('.md')).sort();
 }
 
-function readInbox(name?: string): string {
-  const files = inboxFiles();
+function readOut(name?: string): string {
+  const files = outFiles();
   if (name) {
     const match = files.find((f) => f.includes(name));
-    assert.ok(match, `expected inbox file containing ${name}, got ${files.join(',')}`);
-    return readFileSync(path.join(exportDir, '_inbox', match), 'utf8');
+    assert.ok(match, `expected workdir file containing ${name}, got ${files.join(',')}`);
+    return readFileSync(path.join(workdir, match), 'utf8');
   }
-  assert.equal(files.length, 1, `expected one inbox file, got ${files.join(',')}`);
-  return readFileSync(path.join(exportDir, '_inbox', files[0]!), 'utf8');
+  assert.equal(files.length, 1, `expected one workdir file, got ${files.join(',')}`);
+  return readFileSync(path.join(workdir, files[0]!), 'utf8');
 }
 
 async function waitFor(label: string, predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
@@ -111,7 +133,8 @@ const exporter = new Exportao({
     { id: roomId, name: 'Devs' },
     { id: specsRoom, name: 'Specs' },
   ],
-  exportDir,
+  workdir,
+  archiveDir,
   debounceMs: 40,
   log: () => undefined,
 });
@@ -143,8 +166,8 @@ exporter.ingest(
     createdAt: '2026-12-22T18:00:01.000Z',
   }),
 );
-await waitFor('corr-1 exported', () => inboxFiles().length === 1);
-const md1 = readInbox();
+await waitFor('corr-1 exported', () => outFiles().length === 1);
+const md1 = readOut();
 assert.match(md1, /^---\nroom: Devs\n/m);
 assert.ok(md1.includes('timeline: m_root'));
 assert.match(md1, /^messages: 2$/m);
@@ -155,7 +178,7 @@ assert.ok(md1.includes('Implement auto-export for chatao segments'));
 assert.ok(md1.includes('Done: segments export after quiescence.'));
 assert.ok(md1.includes('```mermaid'));
 assert.equal(md1.includes('Do not export Glass'), false);
-assert.match(inboxFiles()[0]!, /^\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
+assert.match(outFiles()[0]!, /^\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
 
 exporter.ingest(
   msg({
@@ -167,13 +190,13 @@ exporter.ingest(
     createdAt: '2026-12-22T18:00:03.000Z',
   }),
 );
-await waitFor('specs exported', () => inboxFiles().some((f) => f.includes('-Specs-')));
-assert.equal(readInbox('Specs').includes('Specs writeup needs a gap list'), true);
-assert.equal(inboxFiles().some((f) => f.includes('Glass')), false);
+await waitFor('specs exported', () => outFiles().some((f) => f.includes('-Specs-')));
+assert.equal(readOut('Specs').includes('Specs writeup needs a gap list'), true);
+assert.equal(outFiles().some((f) => f.includes('Glass')), false);
 
-const filed = path.join(exportDir, 'chatao', inboxFiles().find((f) => f.includes('-Devs-'))!);
+const filed = path.join(archiveDir, 'chatao', outFiles().find((f) => f.includes('-Devs-'))!);
 writeFileSync(filed, md1.replace('classification: null', 'classification:\n  folder: chatao\n'));
-rmSync(path.join(exportDir, '_inbox', inboxFiles().find((f) => f.includes('-Devs-'))!));
+rmSync(path.join(workdir, outFiles().find((f) => f.includes('-Devs-'))!));
 exporter.ingest(
   msg({
     id: 'm_late',
@@ -185,10 +208,10 @@ exporter.ingest(
 );
 await waitFor(
   'late reply re-export',
-  () => inboxFiles().some((f) => f.includes('-Devs-') && readInbox('Devs').includes('messages: 3')),
+  () => outFiles().some((f) => f.includes('-Devs-') && readOut('Devs').includes('messages: 3')),
 );
-assert.equal(readInbox('Devs').includes('Late follow-up: also handles restarts.'), true);
-assert.equal(readdirSync(path.join(exportDir, 'chatao')).filter((f) => f.endsWith('.md')).length, 0);
+assert.equal(readOut('Devs').includes('Late follow-up: also handles restarts.'), true);
+assert.equal(readdirSync(path.join(archiveDir, 'chatao')).filter((f) => f.endsWith('.md')).length, 0);
 
 exporter.ingest(
   msg({
@@ -201,7 +224,7 @@ exporter.ingest(
 );
 await new Promise((resolve) => setTimeout(resolve, 80));
 assert.equal(
-  inboxFiles().some((f) => readFileSync(path.join(exportDir, '_inbox', f), 'utf8').includes('corr-bot')),
+  outFiles().some((f) => readFileSync(path.join(workdir, f), 'utf8').includes('corr-bot')),
   false,
   'bot-only chain is not exported',
 );
@@ -225,7 +248,7 @@ exporter.ingest(
   }),
 );
 await waitFor('force-close corr-2', () =>
-  inboxFiles().some((f) => readFileSync(path.join(exportDir, '_inbox', f), 'utf8').includes('segment: corr-2')),
+  outFiles().some((f) => readFileSync(path.join(workdir, f), 'utf8').includes('segment: corr-2')),
 );
 
 exporter.stop();

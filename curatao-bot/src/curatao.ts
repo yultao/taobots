@@ -1,39 +1,46 @@
 /**
- * Curatao core: file auto-exported timeline segments out of
- * <exportDir>/_inbox into EXISTING project folders.
+ * Curatao core: file auto-exported timeline segments out of the
+ * Exportao work directory into EXISTING project folders in this
+ * bot's work directory.
  *
- * The chatao server is a pure chatroom — it captures every completed
- * segment to _inbox with `classification: null` and holds no LLM.
- * This bot is the intelligence, and it is a Claude Code bot like
- * George's other Claude bots: the deterministic harness here watches
- * _inbox and does all mechanical work (settle, atomic move,
- * frontmatter, no-overwrite, retry/backoff, attempt recording); the
- * only judgment call — which existing folder, with what confidence —
+ * Exportao writes every completed segment into its work directory
+ * with `classification: null`. This bot is the intelligence, and it
+ * is a Claude Code bot like George's other Claude bots: the
+ * deterministic harness here watches that input directory and does
+ * all mechanical work (settle, atomic move, frontmatter,
+ * no-overwrite, retry/backoff, attempt recording); the only
+ * judgment call — which existing folder, with what confidence —
  * goes to Claude Code via the shared claude-bot runtime
  * (createClaudeRunner: the Claude CLI reads ANTHROPIC_BASE_URL,
  * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL;
  * home vs office is only different values). No direct model API
  * calls in this bot, and never agentao. On confidence >= 0.7 the
- * harness moves the file there,
- * recording the classification in frontmatter. Anything else stays in
- * _inbox with the attempt recorded in frontmatter, keyed by a hash of
- * the segment content, so the same content is never re-classified in a
- * loop — while a late-reply re-export (server rewrites the file with
+ * harness moves the file into a project folder under this bot's
+ * work directory, recording the classification in frontmatter.
+ * Anything else stays in the Exportao work directory with the
+ * attempt recorded in frontmatter, keyed by a hash of the segment
+ * content, so the same content is never re-classified in a loop —
+ * while a late-reply re-export (Exportao rewrites the file with
  * `classification: null` and new content) becomes classifiable again.
  *
  * Claude unavailable (mock mode / CLI missing / provider down), bad
- * JSON, or no project folders yet: the file stays in
- * _inbox with an error attempt + `retryAfter` (exponential backoff,
- * persisted in frontmatter so restarts do not hammer a dead model).
+ * JSON, or no project folders yet: the file stays in the Exportao
+ * work directory with an error attempt + `retryAfter` (exponential
+ * backoff, persisted in frontmatter so restarts do not hammer a
+ * dead model).
  *
  * Moves are atomic and never overwrite a different file: the annotated
- * file is written via temp+rename inside _inbox, then hard-linked into
- * the target folder (link fails if the target exists) and unlinked
- * from _inbox. A same-name different-content target leaves the segment
- * in _inbox with a `target-exists` attempt recorded.
+ * file is written via temp+rename inside the input directory, then
+ * hard-linked into the target folder (link fails if the target exists)
+ * and unlinked from the input directory. A same-name different-content
+ * target leaves the segment in the input directory with a
+ * `target-exists` attempt recorded.
+ *
+ * Filing does not read the Chatao export path.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
@@ -41,11 +48,12 @@ import {
   createClaudeRunner,
   type ClaudeRunner,
 } from '@taobots/claude-bot/src/cli.js';
-import { resolveExportDir } from './export-dir.js';
 
-export const INBOX = '_inbox';
 export const CONFIDENCE_THRESHOLD = 0.7;
 export const CURATAO_BY = 'curatao';
+export const DEFAULT_WORKDIR_NAME = 'taobot_curatao';
+export const EXPORTAO_WORKDIR_NAME = 'taobot_exportao';
+export const PENDING_FOLDER = 'pending';
 
 const MAX_SEGMENT_CHARS = 3_000;
 const DEFAULT_SETTLE_MS = 2_000;
@@ -54,7 +62,10 @@ const DEFAULT_RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 
 export interface CurataoOptions {
-  exportDir: string;
+  /** Exportao work directory. Segment Markdown is read from here. */
+  inputDir: string;
+  /** Curatao work directory. Filed segments land in project folders here. */
+  outputDir: string;
   /**
    * Env for the Claude Code runner (ANTHROPIC_*, CLAUDE_BIN /
    * WORKDIR / MOCK / TIMEOUT_MS, …). Defaults to process.env.
@@ -245,9 +256,32 @@ export function claudeModelLabel(runner: ClaudeRunner): string {
   return runner.model ? `claude-code/${runner.model}` : 'claude-code';
 }
 
+function expandPath(raw: string, homeDir: string): string {
+  if (raw === '~') return homeDir;
+  if (raw.startsWith('~/')) return path.join(homeDir, raw.slice(2));
+  return path.resolve(raw);
+}
+
+/** Filing output and Claude cwd. Default ~/Taobots/taobot_curatao. */
+export function resolveOutputDir(opts?: {
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+}): string {
+  const env = opts?.env ?? process.env;
+  const homeDir = opts?.homeDir ?? os.homedir();
+  const fromEnv = env.CLAUDE_WORKDIR?.trim();
+  if (fromEnv) return expandPath(fromEnv, homeDir);
+  return path.join(homeDir, 'Taobots', DEFAULT_WORKDIR_NAME);
+}
+
+/** Exportao work directory, sibling of Curatao's workdir. */
+export function resolveInputDir(outputDir: string): string {
+  return path.join(path.dirname(outputDir), EXPORTAO_WORKDIR_NAME);
+}
+
 export class Curatao {
-  readonly exportDir: string;
-  readonly inboxDir: string;
+  readonly inputDir: string;
+  readonly outputDir: string;
   private readonly env: NodeJS.ProcessEnv;
   private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   private readonly getDuty: (() => string) | undefined;
@@ -269,8 +303,8 @@ export class Curatao {
   filedThisRun = 0;
 
   constructor(opts: CurataoOptions) {
-    this.exportDir = opts.exportDir;
-    this.inboxDir = path.join(opts.exportDir, INBOX);
+    this.inputDir = opts.inputDir;
+    this.outputDir = opts.outputDir;
     this.env = opts.env ?? process.env;
     this.createRunner = opts.createRunner ?? createClaudeRunner;
     this.getDuty = opts.getDuty;
@@ -281,12 +315,12 @@ export class Curatao {
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
   }
 
-  /** Existing project folders under exportDir (no _inbox, no dotfiles). */
+  /** Existing project folders under the Curatao work directory (no dotfiles). */
   listProjectFolders(): string[] {
     try {
       return fs
-        .readdirSync(this.exportDir, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== INBOX)
+        .readdirSync(this.outputDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
         .map((e) => e.name)
         .sort((a, b) => a.localeCompare(b));
     } catch {
@@ -294,11 +328,11 @@ export class Curatao {
     }
   }
 
-  /** Segment files currently waiting in _inbox. */
+  /** Segment files currently waiting in the Exportao work directory. */
   pendingCount(): number {
     try {
       return fs
-        .readdirSync(this.inboxDir)
+        .readdirSync(this.inputDir)
         .filter((f) => f.endsWith('.md') && !f.startsWith('.')).length;
     } catch {
       return 0;
@@ -306,12 +340,12 @@ export class Curatao {
   }
 
   /**
-   * Single-instance lock at <exportDir>/.curatao.lock. A live
+   * Single-instance lock at <outputDir>/.curatao.lock. A live
    * holder makes start() throw; a stale lock (dead pid) is taken over.
    */
   private acquireLock(): void {
-    fs.mkdirSync(this.exportDir, { recursive: true });
-    const lockPath = path.join(this.exportDir, '.curatao.lock');
+    fs.mkdirSync(this.outputDir, { recursive: true });
+    const lockPath = path.join(this.outputDir, '.curatao.lock');
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const fd = fs.openSync(lockPath, 'wx');
@@ -339,7 +373,7 @@ export class Curatao {
         }
         if (alive) {
           throw new Error(
-            `another curatao-bot (pid ${holderPid}) already watches ${this.exportDir} (${lockPath})`,
+            `another curatao-bot (pid ${holderPid}) already watches ${this.inputDir} (${lockPath})`,
           );
         }
         fs.unlinkSync(lockPath); // stale: take over and retry
@@ -359,12 +393,12 @@ export class Curatao {
     this.lockPath = undefined;
   }
 
-  /** Watch _inbox + periodic rescan. Throws if another instance holds the lock. */
+  /** Watch the Exportao work directory + periodic rescan. Throws if another instance holds the lock. */
   start(): void {
     if (this.lockPath) return;
     this.acquireLock();
-    fs.mkdirSync(this.inboxDir, { recursive: true });
-    this.watcher = fs.watch(this.inboxDir, () => this.scheduleScan());
+    fs.mkdirSync(this.inputDir, { recursive: true });
+    this.watcher = fs.watch(this.inputDir, () => this.scheduleScan());
     this.interval = setInterval(() => this.scheduleScan(), this.scanMs);
     this.interval.unref?.();
     this.scheduleScan();
@@ -391,7 +425,7 @@ export class Curatao {
     this.debounce.unref?.();
   }
 
-  /** One pass over _inbox. Serialized: overlapping calls coalesce. */
+  /** One pass over the Exportao work directory. Serialized: overlapping calls coalesce. */
   async scanOnce(): Promise<ScanResult[]> {
     if (this.scanning) {
       this.scanDirty = true;
@@ -403,11 +437,11 @@ export class Curatao {
       let files: string[] = [];
       try {
         files = fs
-          .readdirSync(this.inboxDir)
+          .readdirSync(this.inputDir)
           .filter((f) => f.endsWith('.md') && !f.startsWith('.'))
           .sort();
       } catch {
-        return results; // no inbox yet
+        return results; // no input dir yet
       }
       for (const file of files) {
         results.push(await this.classifyFile(file));
@@ -524,7 +558,7 @@ export class Curatao {
     const retryAfter = new Date(this.now() + delay).toISOString();
     this.recordAttempt(filePath, seg, [
       'classification:',
-      `  folder: ${INBOX}`,
+      `  folder: ${PENDING_FOLDER}`,
       ...(modelLabel ? [`  model: ${modelLabel}`] : []),
       `  by: ${CURATAO_BY}`,
       `  error: ${error}`,
@@ -533,13 +567,13 @@ export class Curatao {
       `  contentHash: ${seg.contentHash}`,
       `  attemptedAt: ${new Date(this.now()).toISOString()}`,
     ]);
-    this.lastAction = `${file} kept in ${INBOX} (${error}, attempt ${attempts}, retry after ${retryAfter})`;
+    this.lastAction = `${file} kept in input (${error}, attempt ${attempts}, retry after ${retryAfter})`;
     this.log(this.lastAction);
     return { file, outcome: 'kept-error', detail: error };
   }
 
   private async classifyFile(file: string): Promise<ScanResult> {
-    const filePath = path.join(this.inboxDir, file);
+    const filePath = path.join(this.inputDir, file);
     let stat: fs.Stats;
     let content: string;
     try {
@@ -596,7 +630,7 @@ export class Curatao {
     if (!verdict.folder || verdict.confidence < CONFIDENCE_THRESHOLD) {
       this.recordAttempt(filePath, seg, [
         'classification:',
-        `  folder: ${INBOX}`,
+        `  folder: ${PENDING_FOLDER}`,
         `  confidence: ${verdict.confidence}`,
         `  model: ${verdict.modelLabel}`,
         `  by: ${CURATAO_BY}`,
@@ -606,7 +640,7 @@ export class Curatao {
         `  attemptedAt: ${new Date(this.now()).toISOString()}`,
       ]);
       this.lastAction =
-        `${file} kept in ${INBOX} (confidence ${verdict.confidence}` +
+        `${file} kept in input (confidence ${verdict.confidence}` +
         `${verdict.folder ? `, suggested ${verdict.folder}` : ', no folder fit'})`;
       this.log(this.lastAction);
       return { file, outcome: 'kept-low-confidence' };
@@ -625,7 +659,7 @@ export class Curatao {
     ]);
     this.writeAtomic(filePath, annotated);
 
-    const targetDir = path.join(this.exportDir, verdict.folder);
+    const targetDir = path.join(this.outputDir, verdict.folder);
     const targetPath = path.join(targetDir, file);
     try {
       fs.linkSync(filePath, targetPath); // atomic; EEXIST if target present
@@ -639,11 +673,11 @@ export class Curatao {
       }
       if (!same) {
         // Never overwrite a different file. Restore the attempt record
-        // as a kept-in-inbox error so this is visible, not a loop.
+        // as a kept-in-input error so this is visible, not a loop.
         const kept = parseSegment(annotated)!;
         return this.errorAttempt(file, filePath, kept, 'target-exists', verdict.modelLabel);
       }
-      // Identical copy already filed: just drop the inbox duplicate.
+      // Identical copy already filed: just drop the input duplicate.
     }
     fs.unlinkSync(filePath);
     this.filedThisRun++;
@@ -677,8 +711,10 @@ function instance(): Curatao {
   if (curatao) return curatao;
   const settleMs = envMs('CURATAO_SETTLE_MS');
   const scanMs = envMs('CURATAO_SCAN_MS');
+  const outputDir = resolveOutputDir();
   curatao = new Curatao({
-    exportDir: resolveExportDir(),
+    inputDir: resolveInputDir(outputDir),
+    outputDir,
     env: runnerEnv(),
     getDuty: () => dutyText,
     ...(settleMs !== undefined ? { settleMs } : {}),
@@ -691,13 +727,12 @@ function statusText(): string {
   const active = instance();
   const runner = createClaudeRunner(runnerEnv());
   const folders = active.listProjectFolders();
-  const exportDir = active.exportDir;
   return [
-    `Curatao status: watching \`${exportDir}/${INBOX}\` via ${claudeModelLabel(runner)} (${runner.mode}).`,
-    `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in _inbox)'}.`,
-    `Pending in _inbox: ${active.pendingCount()}. Filed this run: ${active.filedThisRun}.`,
+    `Curatao status: watching \`${active.inputDir}\` via ${claudeModelLabel(runner)} (${runner.mode}).`,
+    `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in the Exportao work directory)'}.`,
+    `Pending: ${active.pendingCount()}. Filed this run: ${active.filedThisRun}.`,
     `Last action: ${active.lastAction}.`,
-    'Confident filings (confidence >= 0.7 into an existing folder) move automatically; the rest stay in _inbox with the attempt recorded in frontmatter.',
+    'Confident filings (confidence >= 0.7 into an existing folder) move automatically; the rest stay in the Exportao work directory with the attempt recorded in frontmatter.',
   ].join('\n');
 }
 
@@ -707,7 +742,7 @@ export function runtime(): BotRuntimeIdentity {
   return {
     implementation: 'claude-code',
     ...(probe.model ? { model: probe.model } : {}),
-    params: { mode: probe.mode, exportDir: resolveExportDir() },
+    params: { mode: probe.mode, inputDir: resolveInputDir(resolveOutputDir()) },
   };
 }
 
@@ -717,7 +752,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   return statusText();
 }
 
-/** Watch _inbox and file confident segments into existing project folders. */
+/** Watch the Exportao work directory and file confident segments into existing project folders. */
 export function start(): void {
   const active = instance();
   const probe = createClaudeRunner(runnerEnv());
@@ -728,14 +763,14 @@ export function start(): void {
     process.exit(1);
   }
   console.log(
-    `[curatao] watching ${active.exportDir}/${INBOX} runtime=${claudeModelLabel(probe)} ` +
+    `[curatao] watching ${active.inputDir} runtime=${claudeModelLabel(probe)} ` +
       `mode=${probe.mode} workdir=${probe.workdir} ` +
       `folders=${active.listProjectFolders().join(',') || '(none yet)'} ` +
       `pending=${active.pendingCount()}`,
   );
   if (probe.mode === 'mock') {
     console.warn(
-      '[curatao] Claude Code unavailable (mock mode: CLAUDE_MOCK set or claude CLI missing) — segments stay in _inbox with backoff until a live runner appears',
+      '[curatao] Claude Code unavailable (mock mode: CLAUDE_MOCK set or claude CLI missing) — segments stay in the Exportao work directory with backoff until a live runner appears',
     );
   }
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
