@@ -5,7 +5,7 @@
  * bad JSON stays, mock mode never files, the Claude child inherits
  * ANTHROPIC_* unchanged, re-exported segment re-classifies, no overwrite
  * of a different file, attempt recording prevents reclassify loops,
- * export-dir resolution matches the server, single-instance lock.
+ * input/output dirs ignore the Chatao export path, single-instance lock.
  * Real Claude Code is Mac-pending; this stubs the CLI.
  * Run: npm test -w @chatao/curatao-bot
  */
@@ -23,8 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Curatao } from '../src/curatao.js';
-import { resolveExportDir } from '../src/export-dir.js';
+import { Curatao, resolveInputDir, resolveOutputDir } from '../src/curatao.js';
 
 const curataoIndex = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
@@ -34,16 +33,22 @@ assert.match(curataoIndex, /\[curatao-bot\]/);
 assert.match(curataoIndex, /formatClaudeStartupLog/);
 assert.doesNotMatch(curataoIndex, /type: 'Curatao'/);
 
+const curataoSrc = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/curatao.ts'),
+  'utf8',
+);
+assert.doesNotMatch(curataoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir|_inbox/);
+
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-'));
-const exportDir = path.join(dir, 'exports');
-mkdirSync(path.join(exportDir, '_inbox'), { recursive: true });
-mkdirSync(path.join(exportDir, 'chatao'), { recursive: true });
+const inputDir = path.join(dir, 'taobot_exportao');
+const outputDir = path.join(dir, 'taobot_curatao');
+mkdirSync(inputDir, { recursive: true });
+mkdirSync(path.join(outputDir, 'chatao'), { recursive: true });
 
 // Stubbed `claude` CLI: verdict by prompt marker, records invocations.
 // Real Claude Code (Ollama-launched at home, Anthropic at company) is
 // Mac-pending; this proves the harness invocation + filing mechanics.
-const workdir = path.join(dir, 'taobot_curatao');
-mkdirSync(workdir, { recursive: true });
+const workdir = outputDir;
 const recordPath = path.join(dir, 'claude-record.jsonl');
 const downPath = path.join(dir, 'claude-down');
 const fakeClaude = path.join(dir, 'fake-claude.mjs');
@@ -117,7 +122,8 @@ function claudeRecords(): ClaudeRecord[] {
 
 let nowMs = Date.now() + 60_000; // ahead of file mtimes; tests advance it explicitly
 const curatao = new Curatao({
-  exportDir,
+  inputDir,
+  outputDir,
   env: claudeEnv(),
   getDuty: () => 'Curate the archive: file segments into existing folders.',
   settleMs: 0,
@@ -150,7 +156,7 @@ function segmentFile(name: string, ask: string, reply: string): string {
     '',
   ].join('\n');
   const file = `2026-12-20-0000-Devs-${name}.md`;
-  writeFileSync(path.join(exportDir, '_inbox', file), content);
+  writeFileSync(path.join(inputDir, file), content);
   return file;
 }
 
@@ -159,8 +165,8 @@ try {
   const f1 = segmentFile('aaaa0001', 'Implement auto-export', 'Done.');
   let results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f1)?.outcome, 'filed');
-  assert.ok(!existsSync(path.join(exportDir, '_inbox', f1)), 'left _inbox');
-  const filed1 = readFileSync(path.join(exportDir, 'chatao', f1), 'utf8');
+  assert.ok(!existsSync(path.join(inputDir, f1)), 'left Exportao work directory');
+  const filed1 = readFileSync(path.join(outputDir, 'chatao', f1), 'utf8');
   assert.match(
     filed1,
     /classification:\n {2}folder: chatao\n {2}confidence: 0\.92\n {2}model: claude-code\/qwen3\n {2}by: curatao$/m,
@@ -169,7 +175,7 @@ try {
   const firstCall = claudeRecords().at(-1)!;
   assert.ok(
     firstCall.prompt.includes('["chatao"]'),
-    'Claude sees only existing folders (no _inbox)',
+    'Claude sees only existing folders',
   );
   assert.ok(firstCall.prompt.includes('Curate the archive'), 'duty in prompt');
   assert.ok(firstCall.prompt.includes('Do not use any tools'), 'no-tools instruction');
@@ -182,8 +188,8 @@ try {
   const f2 = segmentFile('aaaa0002', 'What is the weather?', 'Sunny.');
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f2)?.outcome, 'kept-low-confidence');
-  const kept2 = readFileSync(path.join(exportDir, '_inbox', f2), 'utf8');
-  assert.match(kept2, / {2}folder: _inbox\n {2}confidence: 0\.3/);
+  const kept2 = readFileSync(path.join(inputDir, f2), 'utf8');
+  assert.match(kept2, / {2}folder: pending\n {2}confidence: 0\.3/);
   assert.match(kept2, / {2}suggested: chatao/);
   assert.match(kept2, / {2}by: curatao/);
   assert.match(kept2, / {2}contentHash: [0-9a-f]{16}/);
@@ -196,8 +202,8 @@ try {
   const f3 = segmentFile('aaaa0003', 'File somewhere new', 'OK.');
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f3)?.outcome, 'kept-low-confidence');
-  assert.ok(existsSync(path.join(exportDir, '_inbox', f3)));
-  assert.ok(!existsSync(path.join(exportDir, 'no-such-project')), 'never invents');
+  assert.ok(existsSync(path.join(inputDir, f3)));
+  assert.ok(!existsSync(path.join(outputDir, 'no-such-project')), 'never invents');
 
   // (4) Claude down → stays with error attempt + backoff; retry after
   // retryAfter succeeds when Claude is back.
@@ -205,7 +211,7 @@ try {
   const f4 = segmentFile('aaaa0004', 'Claude is down', 'Captured anyway.');
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f4)?.outcome, 'kept-error');
-  const kept4 = readFileSync(path.join(exportDir, '_inbox', f4), 'utf8');
+  const kept4 = readFileSync(path.join(inputDir, f4), 'utf8');
   assert.match(kept4, / {2}error: claude-unavailable/);
   assert.match(kept4, / {2}attempts: 1/);
   assert.match(kept4, / {2}retryAfter: /);
@@ -219,14 +225,14 @@ try {
   nowMs += 2_000; // past retryAfter
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f4)?.outcome, 'filed');
-  assert.ok(existsSync(path.join(exportDir, 'chatao', f4)));
+  assert.ok(existsSync(path.join(outputDir, 'chatao', f4)));
 
   // (4b) Bad JSON → stays with bad-response attempt.
   const f4b = segmentFile('aaaa0005', 'Bad JSON please', 'Hmm.');
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f4b)?.outcome, 'kept-error');
   assert.match(
-    readFileSync(path.join(exportDir, '_inbox', f4b), 'utf8'),
+    readFileSync(path.join(inputDir, f4b), 'utf8'),
     / {2}error: bad-response/,
   );
 
@@ -237,39 +243,40 @@ try {
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f2)?.outcome, 'filed');
   assert.ok(
-    readFileSync(path.join(exportDir, 'chatao', f2), 'utf8').includes('Late reply'),
+    readFileSync(path.join(outputDir, 'chatao', f2), 'utf8').includes('Late reply'),
   );
 
   // (6) Never overwrite a different file in the target folder.
   const f6 = segmentFile('aaaa0006', 'Collision course', 'Watch out.');
-  writeFileSync(path.join(exportDir, 'chatao', f6), '# Someone elses file\n');
+  writeFileSync(path.join(outputDir, 'chatao', f6), '# Someone elses file\n');
   results = await curatao.scanOnce();
   assert.equal(results.find((r) => r.file === f6)?.outcome, 'kept-error');
   assert.equal(
-    readFileSync(path.join(exportDir, 'chatao', f6), 'utf8'),
+    readFileSync(path.join(outputDir, 'chatao', f6), 'utf8'),
     '# Someone elses file\n',
     'existing different file untouched',
   );
   assert.match(
-    readFileSync(path.join(exportDir, '_inbox', f6), 'utf8'),
+    readFileSync(path.join(inputDir, f6), 'utf8'),
     / {2}error: target-exists/,
   );
 
-  // Non-segment files in _inbox are left alone.
-  writeFileSync(path.join(exportDir, '_inbox', 'manual-note.md'), '# Manual\n');
+  // Non-segment files in the input dir are left alone.
+  writeFileSync(path.join(inputDir, 'manual-note.md'), '# Manual\n');
   results = await curatao.scanOnce();
   assert.equal(
     results.find((r) => r.file === 'manual-note.md')?.outcome,
     'skipped',
   );
   assert.equal(
-    readFileSync(path.join(exportDir, '_inbox', 'manual-note.md'), 'utf8'),
+    readFileSync(path.join(inputDir, 'manual-note.md'), 'utf8'),
     '# Manual\n',
   );
 
   // (7) Office Anthropic endpoint: inherit ANTHROPIC_* ; no forced --model.
   const anthropic = new Curatao({
-    exportDir,
+    inputDir,
+    outputDir,
     env: claudeEnv({
       ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
       ANTHROPIC_API_KEY: 'office-key',
@@ -285,7 +292,7 @@ try {
   results = await anthropic.scanOnce();
   assert.equal(results.find((r) => r.file === f7)?.outcome, 'filed');
   assert.match(
-    readFileSync(path.join(exportDir, 'chatao', f7), 'utf8'),
+    readFileSync(path.join(outputDir, 'chatao', f7), 'utf8'),
     / {2}model: claude-code\n {2}by: curatao$/m,
   );
   const anthropicCall = claudeRecords().at(-1)!;
@@ -294,7 +301,8 @@ try {
 
   // (8) Mock mode (CLAUDE_MOCK / claude missing) never files.
   const mock = new Curatao({
-    exportDir,
+    inputDir,
+    outputDir,
     env: claudeEnv({ CLAUDE_MOCK: '1' }),
     settleMs: 0,
     retryBaseMs: 1_000,
@@ -306,74 +314,74 @@ try {
   results = await mock.scanOnce();
   assert.equal(results.find((r) => r.file === f8)?.outcome, 'kept-error');
   assert.match(
-    readFileSync(path.join(exportDir, '_inbox', f8), 'utf8'),
+    readFileSync(path.join(inputDir, f8), 'utf8'),
     / {2}error: claude-unavailable/,
   );
   assert.equal(claudeRecords().length, callsBeforeMock, 'mock spawns no claude');
 
-  // Export-dir resolution matches the server: env > config.json > default.
+  // Workdir resolution ignores the Chatao export path.
   const home = path.join(dir, 'home');
   mkdirSync(path.join(home, '.chatao'), { recursive: true });
-  assert.equal(
-    resolveExportDir({ env: {}, homeDir: home }),
-    path.join(home, '.chatao', 'exports'),
-  );
   writeFileSync(
     path.join(home, '.chatao', 'config.json'),
     JSON.stringify({ exportDir: '~/Projects/contextao/projects' }),
   );
   assert.equal(
-    resolveExportDir({ env: {}, homeDir: home }),
-    path.join(home, 'Projects', 'contextao', 'projects'),
+    resolveOutputDir({ env: {}, homeDir: home }),
+    path.join(home, 'Taobots', 'taobot_curatao'),
   );
   assert.equal(
-    resolveExportDir({ env: { CHATAO_EXPORT_DIR: '/tmp/elsewhere' }, homeDir: home }),
-    '/tmp/elsewhere',
-    'env wins over config.json',
+    resolveInputDir(resolveOutputDir({ env: {}, homeDir: home })),
+    path.join(home, 'Taobots', 'taobot_exportao'),
   );
-  writeFileSync(
-    path.join(home, '.chatao', 'config.json'),
-    JSON.stringify({ exportDir: 42 }),
-  );
-  assert.throws(
-    () => resolveExportDir({ env: {}, homeDir: home }),
-    /config\.json.*field "exportDir"/,
-    'invalid config fails naming file + field, like the server',
+  assert.equal(
+    resolveOutputDir({
+      env: {
+        CLAUDE_WORKDIR: '~/custom-curatao',
+        CHATAO_EXPORT_DIR: '/tmp/elsewhere',
+        CHATAO_CONFIG: path.join(home, '.chatao', 'config.json'),
+      },
+      homeDir: home,
+    }),
+    path.join(home, 'custom-curatao'),
+    'CLAUDE_WORKDIR wins; Chatao export env is ignored',
   );
 
-  // Single-instance lock: a second start() on the same exportDir fails.
+  // Single-instance lock: a second start() on the same output dir fails.
   const first = new Curatao({
-    exportDir,
+    inputDir,
+    outputDir,
     env: claudeEnv(),
     settleMs: 0,
     log: () => undefined,
   });
   first.start();
   try {
-    assert.ok(existsSync(path.join(exportDir, '.curatao.lock')));
+    assert.ok(existsSync(path.join(outputDir, '.curatao.lock')));
     assert.deepEqual(
       first.listProjectFolders(),
       ['chatao'],
       'lock dotfile is not a project folder',
     );
     const second = new Curatao({
-      exportDir,
+      inputDir,
+      outputDir,
       env: claudeEnv(),
       log: () => undefined,
     });
     // Same pid in this test process: simulate another holder by pid file.
-    writeFileSync(path.join(exportDir, '.curatao.lock'), '1\n');
+    writeFileSync(path.join(outputDir, '.curatao.lock'), '1\n');
     assert.throws(() => second.start(), /already watches/);
   } finally {
     writeFileSync(
-      path.join(exportDir, '.curatao.lock'),
+      path.join(outputDir, '.curatao.lock'),
       `${process.pid}\n`,
     );
     first.stop();
   }
-  assert.ok(!existsSync(path.join(exportDir, '.curatao.lock')), 'lock released');
+  assert.ok(!existsSync(path.join(outputDir, '.curatao.lock')), 'lock released');
   assert.deepEqual(
-    readdirSync(path.join(exportDir, '_inbox')).filter((f) => f.startsWith('.tmp')),
+    readdirSync(inputDir).filter((f) => f.startsWith('.tmp')),
     [],
     'no temp files left behind',
   );

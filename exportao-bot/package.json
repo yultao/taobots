@@ -2,7 +2,7 @@
   "name": "@taobots/exportao-bot",
   "private": true,
   "version": "0.1.0",
-  "description": "Exportao bot: watches Specs, Design, Pulls, Devs, and Minutes and writes completed human-ask segments to the export inbox (no model)",
+  "description": "Exportao bot: watches Specs, Design, Pulls, Devs, and Minutes and writes completed human-ask segments to the Exportao work directory (no model)",
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
