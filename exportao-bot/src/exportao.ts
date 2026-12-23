@@ -1,9 +1,9 @@
 /**
- * Exportao: watch one room's durable messages and write each completed
- * human-ask segment as the same verbatim Markdown the Chatao server
- * auto-export writes, into <exportDir>/_inbox for Curatao to file.
+ * Exportao: watch durable messages in the rooms this bot belongs to and
+ * write each completed human-ask segment as the same verbatim Markdown the
+ * Chatao server auto-export writes, into <exportDir>/_inbox for Curatao to file.
  *
- * No model. Joins only CHATAO_ROOM_ID. Other rooms are ignored.
+ * No model. Joins only membership rooms. Other rooms are ignored.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -21,9 +21,13 @@ import { ChataoBot, listBotRooms } from '@chatao/sdk';
 export const INBOX = '_inbox';
 export const DEFAULT_DEBOUNCE_MS = 90_000;
 
+export interface ExportaoRoom {
+  id: string;
+  name: string;
+}
+
 export interface ExportaoOptions {
-  roomId: string;
-  roomName: string;
+  rooms: readonly ExportaoRoom[];
   exportDir: string;
   debounceMs?: number;
   workdir?: string;
@@ -31,6 +35,7 @@ export interface ExportaoOptions {
 }
 
 interface PendingSegment {
+  roomId: string;
   correlationId: string;
   timer?: ReturnType<typeof setTimeout> | undefined;
   exporting?: Promise<void> | undefined;
@@ -126,20 +131,23 @@ function segmentHash(filename: string): string {
   return filename.slice(-11, -3);
 }
 
+function pendingKey(roomId: string, correlationId: string): string {
+  return `${roomId}\0${correlationId}`;
+}
+
 export class Exportao {
-  readonly roomId: string;
-  readonly roomName: string;
   readonly exportDir: string;
+  private readonly rooms = new Map<string, string>();
   private readonly debounceMs: number;
   private readonly workdir: string | undefined;
   private readonly log: (msg: string) => void;
   private readonly messages = new Map<string, RoomMessage>();
   private readonly pending = new Map<string, PendingSegment>();
-  private currentCorrelation: string | undefined;
+  private readonly currentCorrelation = new Map<string, string>();
 
   constructor(opts: ExportaoOptions) {
-    this.roomId = opts.roomId;
-    this.roomName = opts.roomName;
+    if (opts.rooms.length === 0) throw new Error('Exportao needs at least one room');
+    for (const room of opts.rooms) this.rooms.set(room.id, room.name);
     this.exportDir = opts.exportDir;
     this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.workdir = opts.workdir;
@@ -149,16 +157,16 @@ export class Exportao {
 
   /** Record one durable room message. Messages from other rooms are dropped. */
   ingest(message: RoomMessage): void {
-    if (message.roomId !== this.roomId) return;
+    if (!this.rooms.has(message.roomId)) return;
     this.messages.set(message.id, message);
     this.saveLedger();
     const correlationId = message.correlationId ?? message.id;
     if (message.sender.kind === 'user') {
-      const previous = this.currentCorrelation;
-      this.currentCorrelation = correlationId;
-      if (previous && previous !== correlationId) this.forceClose(previous);
+      const previous = this.currentCorrelation.get(message.roomId);
+      this.currentCorrelation.set(message.roomId, correlationId);
+      if (previous && previous !== correlationId) this.forceClose(message.roomId, previous);
     }
-    this.touch(correlationId);
+    this.touch(message.roomId, correlationId);
   }
 
   ingestMany(messages: readonly RoomMessage[]): void {
@@ -182,8 +190,8 @@ export class Exportao {
     this.pending.clear();
   }
 
-  private touch(correlationId: string): void {
-    const seg = this.ensure(correlationId);
+  private touch(roomId: string, correlationId: string): void {
+    const seg = this.ensure(roomId, correlationId);
     seg.needsExport = true;
     if (seg.timer) clearTimeout(seg.timer);
     seg.timer = setTimeout(() => {
@@ -194,8 +202,8 @@ export class Exportao {
     seg.timer.unref?.();
   }
 
-  private forceClose(correlationId: string): void {
-    const seg = this.pending.get(correlationId);
+  private forceClose(roomId: string, correlationId: string): void {
+    const seg = this.pending.get(pendingKey(roomId, correlationId));
     if (!seg || (!seg.needsExport && !seg.exporting)) return;
     if (seg.timer) {
       clearTimeout(seg.timer);
@@ -204,11 +212,12 @@ export class Exportao {
     void this.exportSegment(seg);
   }
 
-  private ensure(correlationId: string): PendingSegment {
-    let seg = this.pending.get(correlationId);
+  private ensure(roomId: string, correlationId: string): PendingSegment {
+    const key = pendingKey(roomId, correlationId);
+    let seg = this.pending.get(key);
     if (!seg) {
-      seg = { correlationId };
-      this.pending.set(correlationId, seg);
+      seg = { roomId, correlationId };
+      this.pending.set(key, seg);
     }
     return seg;
   }
@@ -219,36 +228,38 @@ export class Exportao {
       return seg.exporting;
     }
     seg.needsExport = false;
+    const roomName = this.rooms.get(seg.roomId) ?? seg.roomId;
     const run = (async () => {
       try {
-        this.writeSegment(seg.correlationId);
+        this.writeSegment(seg.roomId, roomName, seg.correlationId);
       } catch (err) {
         this.log(
-          `export failed room=${this.roomName} segment=${seg.correlationId} ${err instanceof Error ? err.message : String(err)}`,
+          `export failed room=${roomName} segment=${seg.correlationId} ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     })();
     seg.exporting = run;
     void run.finally(() => {
       seg.exporting = undefined;
+      const key = pendingKey(seg.roomId, seg.correlationId);
       if (seg.dirty) {
         seg.dirty = false;
         void this.exportSegment(seg);
       } else if (!seg.timer && !seg.needsExport) {
-        if (this.pending.get(seg.correlationId) === seg) this.pending.delete(seg.correlationId);
+        if (this.pending.get(key) === seg) this.pending.delete(key);
       }
     });
     return run;
   }
 
-  private writeSegment(correlationId: string): void {
+  private writeSegment(roomId: string, roomName: string, correlationId: string): void {
     const messages = [...this.messages.values()]
-      .filter((m) => (m.correlationId ?? m.id) === correlationId)
+      .filter((m) => m.roomId === roomId && (m.correlationId ?? m.id) === correlationId)
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     const root = messages.find((m) => m.sender.kind === 'user');
     if (!root) return;
 
-    const filename = segmentFilename(this.roomName, this.roomId, root, correlationId);
+    const filename = segmentFilename(roomName, roomId, root, correlationId);
     const nameById = new Map<string, string>();
     for (const m of messages) {
       const name = (m.sender.displayName ?? '').trim();
@@ -259,7 +270,7 @@ export class Exportao {
       }
     }
     const markdown = renderTimelineExportMarkdown({
-      roomName: this.roomName,
+      roomName,
       label: previewText(root.text),
       startMs: new Date(root.createdAt).getTime(),
       timelineId: root.id,
@@ -276,7 +287,7 @@ export class Exportao {
     fs.writeFileSync(tmpPath, markdown, 'utf8');
     fs.renameSync(tmpPath, inboxPath);
     this.removeStaleCopies(filename, inboxPath);
-    this.log(`exported room=${this.roomName} segment=${correlationId} -> ${inboxPath}`);
+    this.log(`exported room=${roomName} segment=${correlationId} -> ${inboxPath}`);
   }
 
   private removeStaleCopies(filename: string, keepPath: string): void {
@@ -320,7 +331,7 @@ export class Exportao {
     try {
       const rows = JSON.parse(fs.readFileSync(file, 'utf8')) as RoomMessage[];
       for (const row of rows) {
-        if (row?.id && row.roomId === this.roomId) this.messages.set(row.id, row);
+        if (row?.id && this.rooms.has(row.roomId)) this.messages.set(row.id, row);
       }
     } catch {
       this.log(`ledger unreadable at ${file}`);
@@ -352,47 +363,41 @@ function resolveWorkdir(): string {
   );
 }
 
-/** Join the one assigned room and export its completed human-ask segments. */
+/** Join membership rooms and export their completed human-ask segments. */
 export async function start(): Promise<void> {
   const token = process.env.CHATAO_BOT_TOKEN?.trim();
-  const roomId = process.env.CHATAO_ROOM_ID?.trim();
   if (!token) {
     console.error('[exportao] CHATAO_BOT_TOKEN is required');
     process.exit(1);
   }
-  if (!roomId) {
-    console.error('[exportao] CHATAO_ROOM_ID is required (this seat exports only that room)');
-    process.exit(1);
-  }
   const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(/\/$/, '');
   const memberships = await listBotRooms(httpUrl, token);
-  const membership = memberships.find((room) => room.id === roomId);
-  if (!membership) {
-    console.error(`[exportao] bot is not a member of room ${roomId}`);
+  if (memberships.length === 0) {
+    console.error('[exportao] bot has no room memberships');
     process.exit(1);
   }
   const debounceMs = envMs('EXPORTAO_DEBOUNCE_MS');
   const workdir = resolveWorkdir();
   fs.mkdirSync(workdir, { recursive: true });
   const exporter = new Exportao({
-    roomId,
-    roomName: membership.name,
+    rooms: memberships.map((room) => ({ id: room.id, name: room.name })),
     exportDir: resolveExportDir(),
     workdir,
     ...(debounceMs !== undefined ? { debounceMs } : {}),
   });
 
+  const roomIds = memberships.map((room) => room.id);
   const bot = new ChataoBot({
     wsUrl: `${httpUrl.replace(/^http/i, 'ws')}/ws`,
     httpUrl,
     botToken: token,
-    roomIds: [roomId],
+    roomIds,
     autoJoinMemberships: false,
     roomHistoryLimit: 50,
     runtime: { implementation: 'exportao-bot' },
   });
   bot.on('roomJoined', (info) => {
-    if (info.roomId !== roomId) return;
+    if (!roomIds.includes(info.roomId)) return;
     if (info.history?.length) exporter.ingestMany(info.history);
   });
   bot.on('messageNew', (_envelope, payload) => {
@@ -403,9 +408,10 @@ export async function start(): Promise<void> {
   });
   bot.start();
   await bot.waitUntilConnected();
-  await bot.joinRoom(roomId);
+  for (const roomId of roomIds) await bot.joinRoom(roomId);
+  const names = memberships.map((room) => room.name).join(',');
   console.log(
-    `[exportao] watching room=${membership.name} id=${roomId} inbox=${exporter.exportDir}/${INBOX}`,
+    `[exportao] watching rooms=${names} inbox=${exporter.exportDir}/${INBOX}`,
   );
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {

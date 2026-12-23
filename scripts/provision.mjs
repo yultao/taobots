@@ -11,7 +11,7 @@
  * written to desk-state.json (gitignored). If that file already exists,
  * skip unless CHATAO_DESK_REPROVISION=1. CHATAO_DESK_SYNC=1 adds missing
  * catalog bots, invites them into their rooms, and removes leftover
- * Exportao seats that are no longer in the catalog. Catalog ids such as
+ * Exportao seats (exportao-*) that are no longer in the catalog. Catalog ids such as
  * bot_seed_grammar are rewritten to the ids the API returns.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';

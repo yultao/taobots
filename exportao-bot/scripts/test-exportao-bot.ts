@@ -1,7 +1,7 @@
 /**
- * Exportao: one-room Markdown capture into _inbox, ignore other rooms,
- * skip bot-only chains, force-close on a new human root, late-reply
- * rewrite, no model. Run: npm test -w @taobots/exportao-bot
+ * Exportao: one bot watches membership rooms, writes Markdown into _inbox,
+ * ignores other rooms, skips bot-only chains, force-closes on a new human
+ * root, late-reply rewrite, no model. Run: npm test -w @taobots/exportao-bot
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,8 @@ assert.match(indexSrc, /\[exportao-bot\] name=\$\{botName\}/);
 assert.doesNotMatch(indexSrc, /openai|claude|anthropic|model/i);
 assert.doesNotMatch(exportaoSrc, /createClaudeRunner|openai|ANTHROPIC_|OPENAI_/);
 assert.match(exportaoSrc, /autoJoinMemberships: false/);
-assert.match(exportaoSrc, /roomIds: \[roomId\]/);
+assert.match(exportaoSrc, /listBotRooms/);
+assert.doesNotMatch(exportaoSrc, /CHATAO_ROOM_ID/);
 assert.doesNotMatch(exportaoSrc, /autoExport/);
 
 const desk = path.resolve(root, '..');
@@ -33,7 +34,7 @@ const rooms = readdirSync(path.join(desk, 'catalog/rooms'))
     members: string[];
   });
 const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
-  .filter((f) => f.startsWith('exportao-') && f.endsWith('.md'))
+  .filter((f) => f.startsWith('exportao') && f.endsWith('.md'))
   .map((f) => {
     const raw = readFileSync(path.join(desk, 'catalog/bots', f), 'utf8');
     const id = raw.match(/^id: (\S+)/m)?.[1];
@@ -41,30 +42,20 @@ const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
     return { id, key, file: f };
   });
 const exportRooms = new Set(['specs', 'design', 'pulls', 'devs', 'minutes']);
-assert.deepEqual(
-  [...launch.exportao].sort(),
-  [...exportRooms].map((key) => `exportao-${key}`).sort(),
-  'launch.json exportao keys are the five kept rooms',
-);
-assert.equal(exportaoBots.length, exportRooms.size, 'one Exportao catalog bot per kept room');
-for (const key of launch.exportao) {
-  const roomKey = launch.roomForBot[key];
-  assert.ok(roomKey, `${key} needs roomForBot`);
-  assert.ok(exportRooms.has(roomKey), `${key} must map to a kept room`);
-  const room = rooms.find((item) => item.key === roomKey);
-  const seat = exportaoBots.find((bot) => bot.key === key);
-  assert.ok(room, `catalog room ${roomKey} is missing`);
-  assert.ok(seat?.id, `catalog bot ${key} is missing`);
-  assert.ok(room!.members.includes(seat!.id!), `${roomKey} must invite ${seat!.id}`);
-  const others = rooms.filter((other) => other.key !== roomKey && other.members.includes(seat!.id!));
-  assert.equal(others.length, 0, `${key} must join only ${roomKey}`);
-}
+assert.deepEqual(launch.exportao, ['exportao'], 'launch.json starts one Exportao');
+assert.equal(launch.roomForBot.exportao, undefined, 'Exportao is not mapped to one room');
+assert.equal(exportaoBots.length, 1, 'one Exportao catalog bot');
+assert.equal(exportaoBots[0]?.key, 'exportao');
+assert.equal(exportaoBots[0]?.id, 'bot_seed_exportao');
+assert.equal(exportaoBots[0]?.file, 'exportao.md');
 for (const room of rooms) {
-  const exportMembers = room.members.filter((id) => id.startsWith('bot_seed_exportao_'));
+  const hasExportao = room.members.includes('bot_seed_exportao');
+  const leftover = room.members.filter((id) => id.startsWith('bot_seed_exportao_'));
+  assert.equal(leftover.length, 0, `${room.key} has no leftover Exportao seat`);
   if (exportRooms.has(room.key)) {
-    assert.equal(exportMembers.length, 1, `${room.key} keeps one Exportao seat`);
+    assert.equal(hasExportao, true, `${room.key} invites Exportao`);
   } else {
-    assert.equal(exportMembers.length, 0, `${room.key} has no Exportao seat`);
+    assert.equal(hasExportao, false, `${room.key} has no Exportao`);
   }
 }
 const curatao = readFileSync(path.join(desk, 'catalog/bots/curatao.md'), 'utf8');
@@ -77,6 +68,7 @@ mkdirSync(path.join(exportDir, '_inbox'), { recursive: true });
 mkdirSync(path.join(exportDir, 'chatao'), { recursive: true });
 
 const roomId = 'room_devs';
+const specsRoom = 'room_specs';
 const otherRoom = 'room_glass';
 const human = { id: 'user_george', kind: 'user' as const, displayName: 'George' };
 const botActor = { id: 'bot_coder', kind: 'bot' as const, displayName: 'Coder' };
@@ -95,8 +87,13 @@ function inboxFiles(): string[] {
   return readdirSync(path.join(exportDir, '_inbox')).filter((f) => f.endsWith('.md')).sort();
 }
 
-function readInbox(): string {
+function readInbox(name?: string): string {
   const files = inboxFiles();
+  if (name) {
+    const match = files.find((f) => f.includes(name));
+    assert.ok(match, `expected inbox file containing ${name}, got ${files.join(',')}`);
+    return readFileSync(path.join(exportDir, '_inbox', match), 'utf8');
+  }
   assert.equal(files.length, 1, `expected one inbox file, got ${files.join(',')}`);
   return readFileSync(path.join(exportDir, '_inbox', files[0]!), 'utf8');
 }
@@ -110,8 +107,10 @@ async function waitFor(label: string, predicate: () => boolean, timeoutMs = 2_00
 }
 
 const exporter = new Exportao({
-  roomId,
-  roomName: 'Devs',
+  rooms: [
+    { id: roomId, name: 'Devs' },
+    { id: specsRoom, name: 'Specs' },
+  ],
   exportDir,
   debounceMs: 40,
   log: () => undefined,
@@ -122,7 +121,7 @@ exporter.ingest(
     id: 'm_other',
     roomId: otherRoom,
     sender: human,
-    text: 'Do not export Glass from the Devs seat',
+    text: 'Do not export Glass from Exportao',
     correlationId: 'corr-other',
   }),
 );
@@ -158,9 +157,23 @@ assert.ok(md1.includes('```mermaid'));
 assert.equal(md1.includes('Do not export Glass'), false);
 assert.match(inboxFiles()[0]!, /^\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
 
-const filed = path.join(exportDir, 'chatao', inboxFiles()[0]!);
+exporter.ingest(
+  msg({
+    id: 'm_specs',
+    roomId: specsRoom,
+    sender: human,
+    text: 'Specs writeup needs a gap list',
+    correlationId: 'corr-specs',
+    createdAt: '2026-12-22T18:00:03.000Z',
+  }),
+);
+await waitFor('specs exported', () => inboxFiles().some((f) => f.includes('-Specs-')));
+assert.equal(readInbox('Specs').includes('Specs writeup needs a gap list'), true);
+assert.equal(inboxFiles().some((f) => f.includes('Glass')), false);
+
+const filed = path.join(exportDir, 'chatao', inboxFiles().find((f) => f.includes('-Devs-'))!);
 writeFileSync(filed, md1.replace('classification: null', 'classification:\n  folder: chatao\n'));
-rmSync(path.join(exportDir, '_inbox', inboxFiles()[0]!));
+rmSync(path.join(exportDir, '_inbox', inboxFiles().find((f) => f.includes('-Devs-'))!));
 exporter.ingest(
   msg({
     id: 'm_late',
@@ -170,8 +183,11 @@ exporter.ingest(
     createdAt: '2026-12-22T18:00:02.000Z',
   }),
 );
-await waitFor('late reply re-export', () => inboxFiles().length === 1 && readInbox().includes('messages: 3'));
-assert.equal(readInbox().includes('Late follow-up: also handles restarts.'), true);
+await waitFor(
+  'late reply re-export',
+  () => inboxFiles().some((f) => f.includes('-Devs-') && readInbox('Devs').includes('messages: 3')),
+);
+assert.equal(readInbox('Devs').includes('Late follow-up: also handles restarts.'), true);
 assert.equal(readdirSync(path.join(exportDir, 'chatao')).filter((f) => f.endsWith('.md')).length, 0);
 
 exporter.ingest(
