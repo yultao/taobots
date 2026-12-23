@@ -122,8 +122,8 @@ start_bg() {
 }
 
 # Bot stdout goes to the log file. Copy only the startup line onto this
-# terminal so the user sees name, type, base URL, model, and credential
-# set/unset. The bot formatters never put the secret on that line.
+# terminal so each bot prints once, with name, type, base URL, model, and
+# credential set/unset. The bot formatters never put the secret on that line.
 print_bot_startup_logs() {
   local deadline=$((SECONDS + 20))
   local total=${#LOG_FILES[@]}
@@ -234,7 +234,6 @@ while IFS=$'\t' read -r kind token room slug key name; do
       ;;
   esac
   STARTED=$((STARTED + 1))
-  log "started bot ${key}"
 done < <(
   STATE="$STATE" DESK="$DESK" node --input-type=module -e '
     import { readFileSync } from "node:fs";
