@@ -32,6 +32,7 @@ assert.doesNotMatch(startSrc, /CHATAO_ENV_FILE/);
 assert.doesNotMatch(startSrc, /CHATAO_WS_URL/);
 assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
+assert.match(startSrc, /CHATAO_BOT_NAME=/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
@@ -112,6 +113,7 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
     printf 'ANTHROPIC_MODEL=%s\\n' "\${ANTHROPIC_MODEL-}"
     printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
     printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
+    printf 'CHATAO_BOT_NAME=%s\\n' "\${CHATAO_BOT_NAME-}"
   } >> "\$CHATAO_DESK_ENV_DUMP"
 fi
 exec sleep 60
@@ -263,6 +265,11 @@ async function main() {
     assert.match(dump, /^ANTHROPIC_MODEL=desk-claude-model$/m);
     assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
     assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Grammar$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Product$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Curatao$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Watcher$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Baotao$/m);
     assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=from-chatao$/m);
