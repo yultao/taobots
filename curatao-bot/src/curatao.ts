@@ -5,7 +5,7 @@
  *
  * Exportao writes every completed segment into its work directory
  * with `classification: null`. This bot is the intelligence, and it
- * is a Claude Code bot like George's other Claude bots. Filing
+ * is a Claude Code bot. Filing
  * runs only when Curatao is mentioned: the deterministic harness
  * then reads that input directory immediately and does all mechanical
  * work (atomic move, frontmatter, no-overwrite, retry/backoff,
@@ -16,7 +16,7 @@
  * (createClaudeRunner: the Claude CLI reads ANTHROPIC_BASE_URL,
  * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL;
  * home vs office is only different values). No direct model API
- * calls in this bot, and never agentao. On confidence >= 0.7 the
+ * calls in this bot. On confidence >= 0.7 the
  * harness moves the file into a project folder under this bot's
  * work directory, recording the classification in frontmatter.
  * Anything else stays in the Exportao work directory with the

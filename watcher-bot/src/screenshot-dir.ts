@@ -1,7 +1,7 @@
 /**
  * Screenshot-dir resolution: CHATAO_SCREENSHOT_DIR env >
  * ~/.chatao/config.json `screenshotDir` > <bot workdir>/screenshots.
- * George configures the folder per machine; unconfigured, screenshots
+ * The folder is configured per machine; unconfigured, screenshots
  * dropped into the bot workdir's screenshots/ subfolder are watched
  * (subfolder, not the workdir itself, so bot files — ledger, lock,
  * MCP config, skills — never mix with screenshots).

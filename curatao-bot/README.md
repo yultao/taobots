@@ -1,6 +1,6 @@
 # Curatao bot (`@chatao/curatao-bot`)
 
-Archive curation for auto-exported timeline segments. Robotao is the archive room: Baotao recalls, Curatao curates/files.
+Archive curation for auto-exported timeline segments. Robotao is the archive room. Curatao curates and files.
 
 Layout:
 

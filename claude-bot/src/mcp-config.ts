@@ -22,7 +22,7 @@
  * Screenshot and text files are Claude's Read tool. Splitting a long text
  * is the shell. Those bots do not get Playwright, an accessibility server,
  * or git MCP. `meeting_reader`, `review_reader`, `design_reader`, and
- * `pulls_reader` stay distinct. Translator (`minutes-translator`) gets Claude
+ * `pulls_reader` stay distinct. `minutes-translator` gets Claude
  * Read and the same split skill. Skills are written in the bot workdir, never
  * ~/.claude or ~/skills.
  */
@@ -237,9 +237,7 @@ const READ_THE_PRODUCT = skillFile(
 /**
  * Minutes, Specs, Design, and Pulls. Claude Read and the shell. No MCP servers.
  * Chinese (`han`) is the Glass openai-stream process and gets no skills.
- * Translator reads meeting text and hands off Chinese by the split skill.
- * Specs Reader, Design Reader, and Pulls Reader hand off long text with the
- * split skill.
+ * Long-text handoff uses the split skill.
  */
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
@@ -320,7 +318,7 @@ function isCanonicalRole(slug: string): slug is ClaudeDevsMcpRole {
 
 /**
  * `bot_seed_engineer` / `taobot_engineer` / `engineer` → `engineer`.
- * Minutes Translator's id uses an underscore; the workdir slug is hyphenated.
+ * The minutes-translator id uses an underscore; the workdir slug is hyphenated.
  */
 export function normalizeClaudeMcpSlug(raw: string): string {
   let slug = raw.trim();
