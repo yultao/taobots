@@ -10,7 +10,8 @@
     "bot_seed_designer",
     "bot_seed_architect",
     "bot_seed_engineer",
-    "bot_seed_tester"
+    "bot_seed_tester",
+    "bot_seed_exportao_devs"
   ],
   "autoExport": true
 }

@@ -8,7 +8,8 @@
   "flowId": "flow_seed_check",
   "members": [
     "bot_seed_worker",
-    "bot_seed_checker"
+    "bot_seed_checker",
+    "bot_seed_exportao_check"
   ],
   "autoExport": true
 }

@@ -1,0 +1,200 @@
+/**
+ * Exportao: one-room Markdown capture into _inbox, ignore other rooms,
+ * skip bot-only chains, force-close on a new human root, late-reply
+ * rewrite, no model. Run: npm test -w @taobots/exportao-bot
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { RoomMessage } from '@chatao/protocol';
+import { Exportao } from '../src/exportao.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const indexSrc = readFileSync(path.join(root, 'src/index.ts'), 'utf8');
+const exportaoSrc = readFileSync(path.join(root, 'src/exportao.ts'), 'utf8');
+assert.match(indexSrc, /\[exportao-bot\] name=\$\{botName\}/);
+assert.doesNotMatch(indexSrc, /openai|claude|anthropic|model/i);
+assert.doesNotMatch(exportaoSrc, /createClaudeRunner|openai|ANTHROPIC_|OPENAI_/);
+assert.match(exportaoSrc, /autoJoinMemberships: false/);
+assert.match(exportaoSrc, /roomIds: \[roomId\]/);
+
+const desk = path.resolve(root, '..');
+const rooms = readdirSync(path.join(desk, 'catalog/rooms'))
+  .filter((f) => f.endsWith('.json'))
+  .map((f) => JSON.parse(readFileSync(path.join(desk, 'catalog/rooms', f), 'utf8')) as {
+    key: string;
+    autoExport?: boolean;
+    members: string[];
+  });
+const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
+  .filter((f) => f.startsWith('exportao-') && f.endsWith('.md'))
+  .map((f) => {
+    const raw = readFileSync(path.join(desk, 'catalog/bots', f), 'utf8');
+    const id = raw.match(/^id: (\S+)/m)?.[1];
+    const key = raw.match(/^key: (\S+)/m)?.[1];
+    return { id, key, file: f };
+  });
+for (const room of rooms) {
+  if (room.autoExport) {
+    const seat = exportaoBots.find((bot) => bot.key === `exportao-${room.key}`);
+    assert.ok(seat?.id, `auto-export room ${room.key} needs an Exportao seat`);
+    assert.ok(room.members.includes(seat.id!), `${room.key} must invite ${seat.id}`);
+    const others = rooms.filter((other) => other.key !== room.key && other.members.includes(seat.id!));
+    assert.equal(others.length, 0, `${seat.key} must join only ${room.key}`);
+  }
+}
+assert.equal(
+  exportaoBots.length,
+  rooms.filter((room) => room.autoExport).length,
+  'one Exportao seat per auto-export room',
+);
+const curatao = readFileSync(path.join(desk, 'catalog/bots/curatao.md'), 'utf8');
+assert.match(curatao, /_inbox/);
+assert.doesNotMatch(curatao, /only Robotao|only its own room|only this room/i);
+
+const dir = mkdtempSync(path.join(tmpdir(), 'chatao-exportao-'));
+const exportDir = path.join(dir, 'exports');
+mkdirSync(path.join(exportDir, '_inbox'), { recursive: true });
+mkdirSync(path.join(exportDir, 'chatao'), { recursive: true });
+
+const roomId = 'room_devs';
+const otherRoom = 'room_glass';
+const human = { id: 'user_george', kind: 'user' as const, displayName: 'George' };
+const botActor = { id: 'bot_coder', kind: 'bot' as const, displayName: 'Coder' };
+
+function msg(
+  partial: Partial<RoomMessage> & Pick<RoomMessage, 'id' | 'text' | 'sender' | 'correlationId'>,
+): RoomMessage {
+  return {
+    roomId,
+    createdAt: '2026-12-22T18:00:00.000Z',
+    ...partial,
+  };
+}
+
+function inboxFiles(): string[] {
+  return readdirSync(path.join(exportDir, '_inbox')).filter((f) => f.endsWith('.md')).sort();
+}
+
+function readInbox(): string {
+  const files = inboxFiles();
+  assert.equal(files.length, 1, `expected one inbox file, got ${files.join(',')}`);
+  return readFileSync(path.join(exportDir, '_inbox', files[0]!), 'utf8');
+}
+
+async function waitFor(label: string, predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+  const start = Date.now();
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+}
+
+const exporter = new Exportao({
+  roomId,
+  roomName: 'Devs',
+  exportDir,
+  debounceMs: 40,
+  log: () => undefined,
+});
+
+exporter.ingest(
+  msg({
+    id: 'm_other',
+    roomId: otherRoom,
+    sender: human,
+    text: 'Do not export Glass from the Devs seat',
+    correlationId: 'corr-other',
+  }),
+);
+exporter.ingest(
+  msg({
+    id: 'm_root',
+    sender: human,
+    text: 'Implement auto-export for chatao segments',
+    correlationId: 'corr-1',
+    mentions: [{ id: 'bot_coder', kind: 'bot', displayName: 'Coder' }],
+  }),
+);
+exporter.ingest(
+  msg({
+    id: 'm_bot',
+    sender: botActor,
+    text: 'Done: segments export after quiescence.',
+    correlationId: 'corr-1',
+    createdAt: '2026-12-22T18:00:01.000Z',
+  }),
+);
+await waitFor('corr-1 exported', () => inboxFiles().length === 1);
+const md1 = readInbox();
+assert.match(md1, /^---\nroom: Devs\n/m);
+assert.ok(md1.includes('timeline: m_root'));
+assert.match(md1, /^messages: 2$/m);
+assert.match(md1, /^auto: true$/m);
+assert.match(md1, /^segment: corr-1$/m);
+assert.match(md1, /^classification: null$/m);
+assert.ok(md1.includes('Implement auto-export for chatao segments'));
+assert.ok(md1.includes('Done: segments export after quiescence.'));
+assert.ok(md1.includes('```mermaid'));
+assert.equal(md1.includes('Do not export Glass'), false);
+assert.match(inboxFiles()[0]!, /^\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
+
+const filed = path.join(exportDir, 'chatao', inboxFiles()[0]!);
+writeFileSync(filed, md1.replace('classification: null', 'classification:\n  folder: chatao\n'));
+rmSync(path.join(exportDir, '_inbox', inboxFiles()[0]!));
+exporter.ingest(
+  msg({
+    id: 'm_late',
+    sender: botActor,
+    text: 'Late follow-up: also handles restarts.',
+    correlationId: 'corr-1',
+    createdAt: '2026-12-22T18:00:02.000Z',
+  }),
+);
+await waitFor('late reply re-export', () => inboxFiles().length === 1 && readInbox().includes('messages: 3'));
+assert.equal(readInbox().includes('Late follow-up: also handles restarts.'), true);
+assert.equal(readdirSync(path.join(exportDir, 'chatao')).filter((f) => f.endsWith('.md')).length, 0);
+
+exporter.ingest(
+  msg({
+    id: 'm_bot_only',
+    sender: botActor,
+    text: 'bot chain with no human root',
+    correlationId: 'corr-bot',
+    createdAt: '2026-12-22T18:01:00.000Z',
+  }),
+);
+await new Promise((resolve) => setTimeout(resolve, 80));
+assert.equal(
+  inboxFiles().some((f) => readFileSync(path.join(exportDir, '_inbox', f), 'utf8').includes('corr-bot')),
+  false,
+  'bot-only chain is not exported',
+);
+
+exporter.ingest(
+  msg({
+    id: 'm_q2',
+    sender: human,
+    text: 'First question',
+    correlationId: 'corr-2',
+    createdAt: '2026-12-22T18:02:00.000Z',
+  }),
+);
+exporter.ingest(
+  msg({
+    id: 'm_q3',
+    sender: human,
+    text: 'Second question force-closes the first',
+    correlationId: 'corr-3',
+    createdAt: '2026-12-22T18:02:01.000Z',
+  }),
+);
+await waitFor('force-close corr-2', () =>
+  inboxFiles().some((f) => readFileSync(path.join(exportDir, '_inbox', f), 'utf8').includes('segment: corr-2')),
+);
+
+exporter.stop();
+rmSync(dir, { recursive: true, force: true });
+console.log('test-exportao-bot: ok');

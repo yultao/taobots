@@ -9,7 +9,8 @@
     "bot_seed_meeting_reader",
     "bot_seed_inquirer",
     "bot_seed_minutes_translator",
-    "bot_seed_watcher"
+    "bot_seed_watcher",
+    "bot_seed_exportao_minutes"
   ],
   "autoExport": true
 }

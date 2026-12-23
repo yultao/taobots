@@ -9,7 +9,7 @@ Layout:
 
 Curatao is a Claude Code bot. Filing uses the shared `claude-bot` runtime. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. Unset names use the same defaults as `claude-bot`: local Ollama when Claude Code has no stored login, and the stored login when one is already present. A `.env` is only needed to override.
 
-The chatao server captures every completed segment as Markdown in `<exportDir>/_inbox` with `classification: null`. Curatao's harness watches `_inbox`. The folder/confidence judgment goes to Claude Code. Confidence ≥ 0.7 moves the file into an existing folder. Anything else stays in `_inbox`.
+Each room's Exportao writes every completed segment as Markdown in `<exportDir>/_inbox` with `classification: null`. Curatao's harness watches `_inbox` and files every room's files. The folder/confidence judgment goes to Claude Code. Confidence ≥ 0.7 moves the file into an existing folder. Anything else stays in `_inbox`.
 
 Mention `@Curatao` for a filing status report. Chat replies go through `startBot`. Without `CHATAO_BOT_TOKEN` it still watches and files.
 

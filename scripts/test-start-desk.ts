@@ -13,10 +13,10 @@ import { fileURLToPath } from 'node:url';
 const desk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const startDesk = path.join(desk, 'scripts/start-desk.sh');
 const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as Record<string, unknown> & {
-  openai: string[]; baotao: string[]; claude: string[]; curatao: string[]; watcher: string[];
+  openai: string[]; baotao: string[]; claude: string[]; curatao: string[]; watcher: string[]; exportao: string[];
   roomForBot: Record<string, string>;
 };
-const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch.curatao, ...launch.watcher];
+const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch.curatao, ...launch.watcher, ...launch.exportao];
 const startSrc = readFileSync(startDesk, 'utf8');
 assert.match(startSrc, /health check/);
 assert.match(startSrc, /reuse desk-state\.json/);
@@ -34,11 +34,12 @@ assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
 assert.match(startSrc, /CHATAO_BOT_NAME=/);
 assert.match(startSrc, /print_bot_startup_logs/);
-assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot/);
+assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot\|exportao-bot/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
+assert.match(startSrc, /\$DESK\/exportao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/scripts\/write-mcp-config\.ts/);
 assert.match(startSrc, /@taobots\/openai-bot/);
@@ -123,9 +124,10 @@ for arg in "\$@"; do
   [[ "\$arg" == *claude-bot/src/index.ts ]] && prefix=claude-bot
   [[ "\$arg" == *curatao-bot/src/index.ts ]] && prefix=curatao-bot
   [[ "\$arg" == *watcher-bot/src/index.ts ]] && prefix=watcher-bot
+  [[ "\$arg" == *exportao-bot/src/index.ts ]] && prefix=exportao-bot
 done
-if [[ "\$prefix" == watcher-bot ]]; then
-  printf '[watcher-bot] name=%s\\n' "\${CHATAO_BOT_NAME:-Watcher}"
+if [[ "\$prefix" == watcher-bot || "\$prefix" == exportao-bot ]]; then
+  printf '[%s] name=%s\\n' "\$prefix" "\${CHATAO_BOT_NAME:-unknown}"
 elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao-bot ]]; then
   cred=none
   [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && cred=ANTHROPIC_AUTH_TOKEN
@@ -220,6 +222,7 @@ async function main() {
     assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar baseURL=/);
     assert.match(firstOut, /start-desk: \[claude-bot\] name=Product baseURL=/);
     assert.match(firstOut, /start-desk: \[watcher-bot\] name=Watcher/);
+    assert.match(firstOut, /start-desk: \[exportao-bot\] name=Exportao/);
     assert.match(firstOut, /start-desk: \[curatao-bot\] name=Curatao /);
     assert.match(firstOut, /baseURL=/);
     assert.match(firstOut, /model=/);
@@ -227,13 +230,17 @@ async function main() {
     assert.doesNotMatch(firstOut, /type=/);
     assert.doesNotMatch(firstOut, /runtime=/);
     const firstStartupLines = firstOut.split('\n').filter((line) =>
-      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot)\] name=/.test(line),
+      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
     );
     assert.equal(firstStartupLines.length, botKeys.length);
     assert.match(firstStartupLines.find((line) => line.includes('name=Grammar')) ?? '', /baseURL=.*model=.*credential=/);
     assert.match(firstStartupLines.find((line) => line.includes('name=Product')) ?? '', /baseURL=.*model=.*credential=/);
     assert.equal(
       (firstStartupLines.find((line) => line.includes('name=Watcher')) ?? '').includes('baseURL='),
+      false,
+    );
+    assert.equal(
+      (firstStartupLines.find((line) => line.includes('[exportao-bot]')) ?? '').includes('baseURL='),
       false,
     );
     assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
@@ -245,10 +252,10 @@ async function main() {
     const reuseOut = await waitReady(reuse);
     reuse.kill('SIGTERM');
     assert.match(reuseOut, /reuse desk-state\.json/);
-    assert.doesNotMatch(reuseOut, /login\/provision as/);
+    assert.match(reuseOut, /provision: synced desk-state\.json/);
     assert.doesNotMatch(reuseOut, /started bot /);
     const reuseStartupLines = reuseOut.split('\n').filter((line) =>
-      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot)\] name=/.test(line),
+      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
     );
     assert.equal(reuseStartupLines.length, botKeys.length);
     assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
@@ -317,6 +324,7 @@ async function main() {
     assert.match(dump, /^CHATAO_BOT_NAME=Product$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Curatao$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Watcher$/m);
+    assert.match(dump, /^CHATAO_BOT_NAME=Exportao$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Baotao$/m);
     assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
@@ -336,6 +344,7 @@ async function main() {
     override.kill('SIGTERM');
     assert.match(overrideOut, /loaded /);
     assert.match(overrideOut, /reuse desk-state\.json/);
+    assert.match(overrideOut, /provision: synced desk-state\.json/);
     const overrideDump = readFileSync(envDump, 'utf8');
     assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
     assert.match(overrideDump, /^ANTHROPIC_MODEL=from-shell$/m);

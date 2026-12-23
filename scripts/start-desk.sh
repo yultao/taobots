@@ -92,6 +92,9 @@ if [[ ! -f "$STATE" || "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
   fi
 else
   log "reuse desk-state.json at $STATE"
+  if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" CHATAO_DESK_SYNC=1 node "$DESK/scripts/provision.mjs"; then
+    fail "provision sync failed"
+  fi
 fi
 
 cleanup() {
@@ -142,7 +145,7 @@ print_bot_startup_logs() {
       logfile="${LOG_FILES[$i]}"
       line=""
       if [[ -f "$logfile" ]]; then
-        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao-bot|watcher-bot)\] name=' "$logfile" || true)"
+        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao-bot|watcher-bot|exportao-bot)\] name=' "$logfile" || true)"
       fi
       if [[ -n "$line" ]]; then
         log "$line"
@@ -230,6 +233,16 @@ while IFS=$'\t' read -r kind token room slug key name; do
         CLAUDE_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
+    exportao)
+      workdir="$TAOBOT_HOME/taobot_${slug}"
+      mkdir -p "$workdir"
+      start_bg "taobot_${slug}" \
+        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
+        CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_WORKDIR="$workdir" \
+        npx tsx "$DESK/exportao-bot/src/index.ts"
+      ;;
     *)
       fail "unknown launch kind $kind"
       ;;
@@ -241,7 +254,7 @@ done < <(
     import path from "node:path";
     const state = JSON.parse(readFileSync(process.env.STATE, "utf8"));
     const launch = JSON.parse(readFileSync(path.join(process.env.DESK, "scripts/launch.json"), "utf8"));
-    const kinds = ["openai", "baotao", "claude", "curatao", "watcher"];
+    const kinds = ["openai", "baotao", "claude", "curatao", "watcher", "exportao"];
     for (const kind of kinds) {
       for (const key of launch[kind]) {
         const bot = state.bots[key];

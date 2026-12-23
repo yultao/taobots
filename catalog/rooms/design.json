@@ -8,7 +8,8 @@
   "members": [
     "bot_seed_design_reader",
     "bot_seed_design_questioner",
-    "bot_seed_design_commenter"
+    "bot_seed_design_commenter",
+    "bot_seed_exportao_design"
   ],
   "autoExport": true
 }

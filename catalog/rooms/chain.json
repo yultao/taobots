@@ -10,7 +10,8 @@
     "bot_seed_brief",
     "bot_seed_outline",
     "bot_seed_compose",
-    "bot_seed_polish"
+    "bot_seed_polish",
+    "bot_seed_exportao_chain"
   ],
   "autoExport": true
 }
