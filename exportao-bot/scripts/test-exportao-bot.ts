@@ -5,12 +5,12 @@
  * Run: npm test -w @taobots/exportao-bot
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RoomMessage } from '@chatao/protocol';
-import { Exportao, resolveArchiveDir, resolveWorkdir } from '../src/exportao.js';
+import { Exportao, resolveWorkdir } from '../src/exportao.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const indexSrc = readFileSync(path.join(root, 'src/index.ts'), 'utf8');
@@ -23,6 +23,7 @@ assert.match(exportaoSrc, /listBotRooms/);
 assert.doesNotMatch(exportaoSrc, /CHATAO_ROOM_ID/);
 assert.doesNotMatch(exportaoSrc, /autoExport/);
 assert.doesNotMatch(exportaoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir/);
+assert.doesNotMatch(exportaoSrc, /Curatao|taobot_curatao|resolveArchiveDir/);
 
 const desk = path.resolve(root, '..');
 const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as {
@@ -60,11 +61,6 @@ for (const room of rooms) {
     assert.equal(hasExportao, false, `${room.key} has no Exportao`);
   }
 }
-const curatao = readFileSync(path.join(desk, 'catalog/bots/curatao.md'), 'utf8');
-assert.match(curatao, /Exportao work directory|taobot_exportao/);
-assert.doesNotMatch(curatao, /only Robotao|only its own room|only this room/i);
-assert.doesNotMatch(curatao, /_inbox/);
-
 const home = path.join(tmpdir(), 'exportao-home-unused');
 assert.equal(
   resolveWorkdir({ env: {}, homeDir: home }),
@@ -78,16 +74,9 @@ assert.equal(
   path.join(home, 'custom-exportao'),
   'CLAUDE_WORKDIR wins; CHATAO_EXPORT_DIR is ignored',
 );
-assert.equal(
-  resolveArchiveDir(path.join(home, 'Taobots', 'taobot_exportao')),
-  path.join(home, 'Taobots', 'taobot_curatao'),
-);
-
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-exportao-'));
 const workdir = path.join(dir, 'taobot_exportao');
-const archiveDir = path.join(dir, 'taobot_curatao');
 mkdirSync(workdir, { recursive: true });
-mkdirSync(path.join(archiveDir, 'chatao'), { recursive: true });
 
 const roomId = 'room_devs';
 const specsRoom = 'room_specs';
@@ -134,7 +123,6 @@ const exporter = new Exportao({
     { id: specsRoom, name: 'Specs' },
   ],
   workdir,
-  archiveDir,
   debounceMs: 40,
   log: () => undefined,
 });
@@ -194,8 +182,6 @@ await waitFor('specs exported', () => outFiles().some((f) => f.includes('-Specs-
 assert.equal(readOut('Specs').includes('Specs writeup needs a gap list'), true);
 assert.equal(outFiles().some((f) => f.includes('Glass')), false);
 
-const filed = path.join(archiveDir, 'chatao', outFiles().find((f) => f.includes('-Devs-'))!);
-writeFileSync(filed, md1.replace('classification: null', 'classification:\n  folder: chatao\n'));
 rmSync(path.join(workdir, outFiles().find((f) => f.includes('-Devs-'))!));
 exporter.ingest(
   msg({
@@ -211,7 +197,6 @@ await waitFor(
   () => outFiles().some((f) => f.includes('-Devs-') && readOut('Devs').includes('messages: 3')),
 );
 assert.equal(readOut('Devs').includes('Late follow-up: also handles restarts.'), true);
-assert.equal(readdirSync(path.join(archiveDir, 'chatao')).filter((f) => f.endsWith('.md')).length, 0);
 
 exporter.ingest(
   msg({

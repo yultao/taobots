@@ -1,8 +1,7 @@
 /**
  * Exportao: watch durable messages in the rooms this bot belongs to and
  * write each completed human-ask segment as the same verbatim Markdown the
- * Chatao server auto-export writes, into this bot's work directory for
- * Curatao to file.
+ * Chatao server auto-export writes, into this bot's work directory.
  *
  * No model. Joins only membership rooms. Other rooms are ignored.
  * Does not read the Chatao export path.
@@ -22,7 +21,6 @@ import { ChataoBot, listBotRooms } from '@chatao/sdk';
 
 export const DEFAULT_DEBOUNCE_MS = 90_000;
 export const DEFAULT_WORKDIR_NAME = 'taobot_exportao';
-export const CURATAO_WORKDIR_NAME = 'taobot_curatao';
 
 export interface ExportaoRoom {
   id: string;
@@ -32,8 +30,6 @@ export interface ExportaoRoom {
 export interface ExportaoOptions {
   rooms: readonly ExportaoRoom[];
   workdir: string;
-  /** Curatao filing output. Late rewrites remove stale copies here. */
-  archiveDir?: string;
   debounceMs?: number;
   log?: (msg: string) => void;
 }
@@ -53,7 +49,7 @@ function expandPath(raw: string, homeDir: string): string {
   return path.resolve(raw);
 }
 
-/** Ledger and segment Markdown live here. Default ~/Taobots/taobot_exportao. */
+/** Ledger and segment Markdown live here. */
 export function resolveWorkdir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
@@ -63,11 +59,6 @@ export function resolveWorkdir(opts?: {
   const fromEnv = env.CLAUDE_WORKDIR?.trim();
   if (fromEnv) return expandPath(fromEnv, homeDir);
   return path.join(homeDir, 'Taobots', DEFAULT_WORKDIR_NAME);
-}
-
-/** Curatao filing output, sibling of this workdir. */
-export function resolveArchiveDir(workdir: string): string {
-  return path.join(path.dirname(workdir), CURATAO_WORKDIR_NAME);
 }
 
 function previewText(text: string, max = 72): string {
@@ -128,7 +119,6 @@ function pendingKey(roomId: string, correlationId: string): string {
 
 export class Exportao {
   readonly workdir: string;
-  readonly archiveDir: string;
   private readonly rooms = new Map<string, string>();
   private readonly debounceMs: number;
   private readonly log: (msg: string) => void;
@@ -140,7 +130,6 @@ export class Exportao {
     if (opts.rooms.length === 0) throw new Error('Exportao needs at least one room');
     for (const room of opts.rooms) this.rooms.set(room.id, room.name);
     this.workdir = opts.workdir;
-    this.archiveDir = opts.archiveDir ?? resolveArchiveDir(opts.workdir);
     this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.log = opts.log ?? ((msg) => console.log(`[exportao] ${msg}`));
     this.loadLedger();
@@ -283,16 +272,6 @@ export class Exportao {
   private removeStaleCopies(filename: string, keepPath: string): void {
     const suffix = `-${segmentHash(filename)}.md`;
     this.removeMatching(this.workdir, suffix, keepPath);
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(this.archiveDir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-      this.removeMatching(path.join(this.archiveDir, entry.name), suffix, keepPath);
-    }
   }
 
   private removeMatching(dir: string, suffix: string, keepPath: string): void {

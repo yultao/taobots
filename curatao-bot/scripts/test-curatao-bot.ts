@@ -52,6 +52,14 @@ assert.doesNotMatch(curataoSrc, /fs\.watch|setInterval|CURATAO_SCAN_MS/);
 assert.doesNotMatch(curataoSrc, /CURATAO_SETTLE_MS|DEFAULT_SETTLE_MS|settleMs|settling/);
 assert.match(curataoIndex, /idle until a mention/);
 assert.doesNotMatch(curataoIndex, /filing watcher only|watcher keeps filing/);
+const curataoDuty = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '../../catalog/bots/curatao.md'),
+  'utf8',
+);
+assert.match(curataoDuty, /Exportao work directory|taobot_exportao/);
+assert.doesNotMatch(curataoDuty, /only Robotao|only its own room|only this room/i);
+assert.doesNotMatch(curataoDuty, /_inbox/);
+assert.doesNotMatch(curataoDuty, /Baotao/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-'));
 const inputDir = path.join(dir, 'taobot_exportao');
@@ -335,7 +343,7 @@ try {
   mkdirSync(path.join(home, '.chatao'), { recursive: true });
   writeFileSync(
     path.join(home, '.chatao', 'config.json'),
-    JSON.stringify({ exportDir: '~/Projects/contextao/projects' }),
+    JSON.stringify({ exportDir: '~/exports/projects' }),
   );
   assert.equal(
     resolveOutputDir({ env: {}, homeDir: home }),

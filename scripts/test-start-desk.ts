@@ -20,8 +20,7 @@ const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch
 const startSrc = readFileSync(startDesk, 'utf8');
 const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf8');
 assert.match(provisionSrc, /CHATAO_DESK_SYNC/);
-assert.match(provisionSrc, /removed bot/);
-assert.match(provisionSrc, /\/members\//);
+assert.doesNotMatch(provisionSrc, /exportao-\*|leftover/);
 assert.deepEqual(launch.exportao, ['exportao']);
 assert.equal(launch.roomForBot.exportao, undefined);
 assert.match(startSrc, /health check/);
@@ -92,10 +91,6 @@ async function startMockApi() {
       return json(res, 201, { room: { id: `room_${nextId++}`, autoActPolicy: body.autoActPolicy ?? 'mention' } });
     }
     if (req.method === 'POST' && /\/api\/rooms\/[^/]+\/bots$/.test(url)) return json(res, 200, { ok: true });
-    if (req.method === 'DELETE' && /\/api\/rooms\/[^/]+\/members\/[^/]+$/.test(url)) {
-      return json(res, 200, { ok: true });
-    }
-    if (req.method === 'DELETE' && url.startsWith('/api/bots/')) return json(res, 200, { ok: true });
     if (req.method === 'PATCH' && url.startsWith('/api/rooms/')) return json(res, 200, { ok: true });
     json(res, 404, { error: url });
   });
@@ -264,30 +259,6 @@ async function main() {
     assert.match(reuseOut, /reuse desk-state\.json/);
     assert.match(reuseOut, /provision: synced desk-state\.json/);
     assert.doesNotMatch(reuseOut, /started bot /);
-    const leftoverState = JSON.parse(readFileSync(statePath, 'utf8')) as {
-      bots: Record<string, { id: string; token: string; name: string }>;
-    };
-    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
-      leftoverState.bots[key] = {
-        id: `bot_${key}_leftover`,
-        token: `bot-secret-token-${key}`,
-        name: 'Exportao',
-      };
-    }
-    writeFileSync(statePath, JSON.stringify(leftoverState, null, 2) + '\n');
-    const dropped = spawn('bash', [startDesk], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-    const droppedOut = await waitReady(dropped);
-    dropped.kill('SIGTERM');
-    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
-      assert.match(droppedOut, new RegExp(`provision: removed bot ${key}`));
-      assert.equal(droppedOut.includes(`bot-secret-token-${key}`), false);
-    }
-    assert.match(droppedOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
-    const afterDrop = JSON.parse(readFileSync(statePath, 'utf8')) as { bots: Record<string, unknown> };
-    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
-      assert.equal(afterDrop.bots[key], undefined);
-    }
-    assert.ok(afterDrop.bots.exportao);
     const reuseStartupLines = reuseOut.split('\n').filter((line) =>
       /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
     );

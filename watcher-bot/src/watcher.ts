@@ -3,10 +3,7 @@
  * meeting-caption screenshots after a 1s quiet period, and post ONE
  * hint to Minutes: count + filenames + each full path on its own
  * bare line + a structured @Reader mention. The bare paths render
- * the screenshots inline — once, in Watcher's message. Reader
- * owns conversion: it reads those paths, posts the transcript
- * text only (no paths, no second rendering), and hands off to
- * Translator/Inquirer. Watcher
+ * the screenshots inline — once, in Watcher's message. Watcher
  * itself runs no model and posts no transcript.
  *
  * Deterministic harness: fs.watch + poll, size-stability check,
@@ -40,8 +37,6 @@ export function readerMention(readerId = process.env.CHATAO_READER_ID?.trim()): 
   return `@Reader (id=${readerId} kind=bot)`;
 }
 
-/** @deprecated catalog default; live desk sets CHATAO_READER_ID. */
-export const READER_MENTION = '@Reader (id=bot_seed_meeting_reader kind=bot)';
 export interface ScreenshotFile {
   name: string;
   path: string;
@@ -298,7 +293,7 @@ export class Watcher {
   /**
    * Post the hint and mark done. The hint IS the delivery: count +
    * filenames + bare full paths (images render once, here) +
-   * structured @Reader. Reader's transcript carries no paths.
+   * structured @Reader.
    */
   private async processBatch(
     files: ScreenshotFile[],

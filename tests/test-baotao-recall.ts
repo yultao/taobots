@@ -39,7 +39,7 @@ const baotaoDuty = parseDuty(path.join(deskRoot, 'catalog/bots/baotao.md'));
 
 // Mock agentao (OpenAI-compatible). Records chat requests; streams a
 // canned recall answer for Baotao. The server itself must never call a
-// model (pure chatroom; classification is the Curatao bot's job).
+// model (pure chatroom).
 interface ChatRequest {
   model?: string;
   stream?: boolean;
