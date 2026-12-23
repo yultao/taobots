@@ -2,7 +2,8 @@
  * Claude bot reply. Standing duty comes from startBot or the server row.
  * CLI path, workdir, timeout, and tools stay in CLAUDE_*.
  * The Claude CLI reads ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY,
- * ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL.
+ * ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL. Unset names default to
+ * local Ollama unless Claude Code already has a stored login.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';

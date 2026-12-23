@@ -17,9 +17,16 @@
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
  *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI already reads
+ *                                   (default http://127.0.0.1:11434 when unset
+ *                                   and Claude Code has no stored login)
  *   ANTHROPIC_API_KEY             — API key the Claude CLI already reads
+ *                                   (default empty with the local Ollama defaults)
  *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI already reads
+ *                                   (default ollama with the local Ollama defaults)
  *   ANTHROPIC_MODEL               — model name the Claude CLI already reads
+ *                                   (default qwen3 with the local Ollama defaults)
+ *   A written value overrides the matching default. A stored Claude Code
+ *   login keeps those names unset so the login is used.
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -27,9 +34,18 @@
  *
  * Work is serialized per workdir (one in-flight Claude child at a time).
  */
-import { spawn } from 'node:child_process';
-import { accessSync, constants as fsConstants } from 'node:fs';
-import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { accessSync, constants as fsConstants, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, isAbsolute, join, resolve as resolvePath } from 'node:path';
+
+/** Local Ollama Anthropic-compatible URL when ANTHROPIC_BASE_URL is unset. */
+export const DEFAULT_CLAUDE_OLLAMA_BASE_URL = 'http://127.0.0.1:11434';
+/** Placeholder bearer token Claude Code sends to local Ollama. */
+export const DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN = 'ollama';
+/** Local Ollama model when ANTHROPIC_MODEL is unset. */
+export const DEFAULT_CLAUDE_OLLAMA_MODEL = 'qwen3';
 
 export type ClaudeOutputFormat = 'json' | 'stream-json';
 
@@ -70,7 +86,7 @@ export type ClaudeRunner = {
   stream: boolean;
   bin: string;
   workdir: string;
-  /** Model name from ANTHROPIC_MODEL, when set. */
+  /** Model name from ANTHROPIC_MODEL, or qwen3 when home defaults apply. */
   model?: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
@@ -79,22 +95,130 @@ export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_BIN?.trim() || 'claude';
 }
 
+function envText(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const raw = env[key];
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function readJsonFile(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function hasOauthAccount(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const oauth = (value as Record<string, unknown>).oauthAccount;
+  if (!oauth || typeof oauth !== 'object') return false;
+  const account = oauth as Record<string, unknown>;
+  const uuid = typeof account.accountUuid === 'string' ? account.accountUuid.trim() : '';
+  const email = typeof account.emailAddress === 'string' ? account.emailAddress.trim() : '';
+  return Boolean(uuid || email);
+}
+
+function hasCredentialTokens(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const rec = value as Record<string, unknown>;
+  const oauth = rec.claudeAiOauth;
+  if (oauth && typeof oauth === 'object') {
+    const tokens = oauth as Record<string, unknown>;
+    if (typeof tokens.accessToken === 'string' && tokens.accessToken.trim()) return true;
+    if (typeof tokens.refreshToken === 'string' && tokens.refreshToken.trim()) return true;
+  }
+  return typeof rec.primaryApiKey === 'string' && Boolean(rec.primaryApiKey.trim());
+}
+
+function claudeHome(env: NodeJS.ProcessEnv): string {
+  return env.HOME?.trim() || homedir();
+}
+
+function claudeConfigDir(env: NodeJS.ProcessEnv): string {
+  return env.CLAUDE_CONFIG_DIR?.trim() || join(claudeHome(env), '.claude');
+}
+
+function claudeJsonPath(env: NodeJS.ProcessEnv): string {
+  const custom = env.CLAUDE_CONFIG_DIR?.trim();
+  return custom ? join(custom, '.claude.json') : join(claudeHome(env), '.claude.json');
+}
+
+function macKeychainService(env: NodeJS.ProcessEnv): string {
+  const custom = env.CLAUDE_CONFIG_DIR?.trim();
+  if (!custom) return 'Claude Code-credentials';
+  const hash = createHash('sha256').update(custom.normalize('NFC')).digest('hex').slice(0, 8);
+  return `Claude Code-credentials-${hash}`;
+}
+
+function hasMacKeychainLogin(env: NodeJS.ProcessEnv): boolean {
+  if (process.platform !== 'darwin') return false;
+  const result = spawnSync(
+    'security',
+    ['find-generic-password', '-s', macKeychainService(env)],
+    { encoding: 'utf8', timeout: 3000 },
+  );
+  return result.status === 0;
+}
+
+/**
+ * True when Claude Code already has a stored login on this machine.
+ * Reads the account record and credential files, not token values for logs.
+ */
+export function hasClaudeStoredLogin(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (envText(env, 'CLAUDE_CODE_OAUTH_TOKEN')) return true;
+  if (hasCredentialTokens(readJsonFile(join(claudeConfigDir(env), '.credentials.json')))) {
+    return true;
+  }
+  if (hasOauthAccount(readJsonFile(claudeJsonPath(env)))) return true;
+  if (hasOauthAccount(readJsonFile(join(claudeConfigDir(env), '.config.json')))) return true;
+  return hasMacKeychainLogin(env);
+}
+
+/**
+ * Fill unset Anthropic names with local Ollama defaults.
+ * A written value wins. A stored Claude Code login leaves the names unset.
+ */
+export function applyClaudeHomeDefaults(
+  env: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const child = { ...env };
+  if (hasClaudeStoredLogin(child)) return child;
+  if (child.ANTHROPIC_BASE_URL === undefined) {
+    child.ANTHROPIC_BASE_URL = DEFAULT_CLAUDE_OLLAMA_BASE_URL;
+  }
+  if (child.ANTHROPIC_AUTH_TOKEN === undefined) {
+    child.ANTHROPIC_AUTH_TOKEN = DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN;
+  }
+  if (child.ANTHROPIC_API_KEY === undefined) {
+    child.ANTHROPIC_API_KEY = '';
+  }
+  if (child.ANTHROPIC_MODEL === undefined) {
+    child.ANTHROPIC_MODEL = DEFAULT_CLAUDE_OLLAMA_MODEL;
+  }
+  return child;
+}
+
 /** Model name the Claude CLI already reads from ANTHROPIC_MODEL. */
 export function resolveClaudeModel(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const model = env.ANTHROPIC_MODEL?.trim();
+  const model = applyClaudeHomeDefaults(env).ANTHROPIC_MODEL?.trim();
   return model || undefined;
 }
 
 /**
  * Child process env for one Claude spawn.
- * Inherit ANTHROPIC_* unchanged so the CLI reads the same names it already uses.
+ * Inherit the process env, then apply local Ollama defaults for unset names
+ * unless Claude Code already has a stored login.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  return { ...process.env, ...env };
+  return applyClaudeHomeDefaults({ ...process.env, ...env });
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {

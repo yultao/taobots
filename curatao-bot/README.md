@@ -7,13 +7,13 @@ Layout:
 - `src/index.ts` — `startBot({ duty, reply, start, runtime })`
 - `src/curatao.ts` — duty, filing `start()`, and the mention status reply
 
-Curatao is a Claude Code bot. Filing uses the shared `claude-bot` runtime. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. Home and office differ only by those values.
+Curatao is a Claude Code bot. Filing uses the shared `claude-bot` runtime. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. Unset names use the same defaults as `claude-bot`: local Ollama when Claude Code has no stored login, and the stored login when one is already present. A `.env` is only needed to override.
 
 The chatao server captures every completed segment as Markdown in `<exportDir>/_inbox` with `classification: null`. Curatao's harness watches `_inbox`. The folder/confidence judgment goes to Claude Code. Confidence ≥ 0.7 moves the file into an existing folder. Anything else stays in `_inbox`.
 
 Mention `@Curatao` for a filing status report. Chat replies go through `startBot`. Without `CHATAO_BOT_TOKEN` it still watches and files.
 
-Copy [`.env.example`](.env.example).
+Copy [`.env.example`](.env.example) only to override a default.
 
 ## Env
 
@@ -22,7 +22,7 @@ Copy [`.env.example`](.env.example).
 | `CHATAO_BOT_TOKEN` | no | Roster presence + mention replies. Unset = watcher only. |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined. |
 | `CHATAO_URL` | no | HTTP origin. Default `http://127.0.0.1:8787`. WebSocket URL is derived. |
-| `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_MODEL` | no | Same Claude CLI variables as `claude-bot`. |
+| `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_MODEL` | no | Same Claude CLI variables and defaults as `claude-bot`. |
 | `CLAUDE_*` | no | CLI path, workdir, timeout, mock. `CLAUDE_TIMEOUT_MS` defaults to 180000 here. |
 | `CHATAO_EXPORT_DIR` / `CHATAO_CONFIG` | no | Export dir resolved like the server. |
 | `CURATAO_SETTLE_MS` / `CURATAO_SCAN_MS` | no | Watcher tuning (defaults 2000 / 30000). |
