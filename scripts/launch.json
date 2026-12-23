@@ -40,6 +40,18 @@
   ],
   "curatao": ["curatao"],
   "watcher": ["watcher"],
+  "exportao": [
+    "exportao-glass",
+    "exportao-devs",
+    "exportao-minutes",
+    "exportao-specs",
+    "exportao-design",
+    "exportao-pulls",
+    "exportao-chain",
+    "exportao-collect",
+    "exportao-check",
+    "exportao-robotao"
+  ],
   "claudeSlug": {
     "product": "product",
     "designer": "designer",
@@ -98,6 +110,16 @@
     "designCommenter": "design",
     "pullsReader": "pulls",
     "pullsQuestioner": "pulls",
-    "pullsCommenter": "pulls"
+    "pullsCommenter": "pulls",
+    "exportao-glass": "glass",
+    "exportao-devs": "devs",
+    "exportao-minutes": "minutes",
+    "exportao-specs": "specs",
+    "exportao-design": "design",
+    "exportao-pulls": "pulls",
+    "exportao-chain": "chain",
+    "exportao-collect": "collect",
+    "exportao-check": "check",
+    "exportao-robotao": "robotao"
   }
 }

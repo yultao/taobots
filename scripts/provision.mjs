@@ -9,7 +9,8 @@
  * CHATAO_ADMIN_PASSWORD when those are set, otherwise local default
  * admin / 1234. Register happens when that username is new. Tokens are
  * written to desk-state.json (gitignored). If that file already exists,
- * skip unless CHATAO_DESK_REPROVISION=1. Catalog ids such as
+ * skip unless CHATAO_DESK_REPROVISION=1. CHATAO_DESK_SYNC=1 adds missing
+ * catalog bots and invites them into their rooms. Catalog ids such as
  * bot_seed_grammar are rewritten to the ids the API returns.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,11 @@ if (username.length < 2 || password.length < 4) {
   process.exit(1);
 }
 
-if (existsSync(statePath) && process.env.CHATAO_DESK_REPROVISION !== '1') {
+const syncOnly =
+  existsSync(statePath) &&
+  process.env.CHATAO_DESK_REPROVISION !== '1' &&
+  process.env.CHATAO_DESK_SYNC === '1';
+if (existsSync(statePath) && process.env.CHATAO_DESK_REPROVISION !== '1' && !syncOnly) {
   console.log(`provision: reuse desk-state.json at ${statePath}; skip provision`);
   process.exit(0);
 }
@@ -158,9 +163,6 @@ function remapGraph(graph, idMap) {
 }
 
 const catalog = loadCatalog();
-console.log(
-  `provision: creating desk (${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows)`,
-);
 let token;
 try {
   token = await loginOrRegister();
@@ -169,6 +171,76 @@ try {
   console.error(`provision failed: ${message}`);
   process.exit(1);
 }
+
+if (syncOnly) {
+  const state = JSON.parse(readFileSync(statePath, 'utf8'));
+  const idMap = {};
+  for (const spec of catalog.bots) {
+    const live = state.bots?.[spec.key];
+    if (live?.id) idMap[spec.catalogId] = live.id;
+  }
+  for (const spec of catalog.rooms) {
+    const live = state.rooms?.[spec.key];
+    if (live?.id) idMap[spec.catalogId] = live.id;
+  }
+  try {
+    for (const spec of catalog.bots) {
+      if (state.bots?.[spec.key]?.token) continue;
+      const created = await api('/api/bots', {
+        method: 'POST',
+        token,
+        body: {
+          name: spec.name,
+          description: rewriteIds(spec.description, idMap),
+          capabilities: spec.capabilities,
+          autoAct: spec.autoAct,
+        },
+      });
+      if (created.status !== 201) {
+        throw new Error(`create bot ${spec.key} failed: ${created.status} ${JSON.stringify(created.body)}`);
+      }
+      const botId = created.body.bot.id;
+      idMap[spec.catalogId] = botId;
+      state.bots[spec.key] = {
+        catalogId: spec.catalogId,
+        id: botId,
+        name: spec.name,
+        token: created.body.token,
+        autoAct: spec.autoAct,
+      };
+      console.log(`provision: added bot ${spec.key}`);
+    }
+    for (const spec of catalog.rooms) {
+      const room = state.rooms?.[spec.key];
+      if (!room?.id) throw new Error(`desk-state missing room ${spec.key}`);
+      for (const memberCatalogId of spec.members) {
+        const botId = idMap[memberCatalogId];
+        if (!botId) throw new Error(`room ${spec.key} member ${memberCatalogId} was not created`);
+        const invited = await api(`/api/rooms/${room.id}/bots`, {
+          method: 'POST',
+          token,
+          body: { botId },
+        });
+        if (invited.status !== 200 && invited.status !== 201) {
+          throw new Error(
+            `invite ${memberCatalogId} to ${spec.key} failed: ${invited.status} ${JSON.stringify(invited.body)}`,
+          );
+        }
+      }
+    }
+    writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+    console.log(`provision: synced desk-state.json at ${statePath}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`provision failed: ${message}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+console.log(
+  `provision: creating desk (${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows)`,
+);
 const idMap = {};
 const bots = {};
 
