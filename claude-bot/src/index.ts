@@ -5,7 +5,6 @@ import { deskBotName, formatClaudeStartupLog } from './cli.js';
 console.log(
   `[claude-bot] ${formatClaudeStartupLog({
     name: deskBotName('claude-bot'),
-    type: 'Claude Code bot',
   })}`,
 );
 

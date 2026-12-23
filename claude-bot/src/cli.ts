@@ -223,13 +223,14 @@ export function deskBotName(
 }
 
 /**
- * One startup line: name, type, Claude Code runtime, effective URL and
- * model, and whether each credential is set. Never includes secret values.
- * A stored Claude login is named instead of the local Ollama defaults.
+ * One startup line: name, effective URL and model, and whether a
+ * credential is set. Never includes secret values. Type and runtime
+ * stay off the line because the `[claude-bot]` / `[curatao-bot]` prefix
+ * already names them. A stored Claude login is named instead of the
+ * local Ollama defaults.
  */
 export function formatClaudeStartupLog(opts: {
   name: string;
-  type: string;
   env?: NodeJS.ProcessEnv;
 }): string {
   const env = opts.env ?? process.env;
@@ -248,11 +249,7 @@ export function formatClaudeStartupLog(opts: {
       : authToken === 'set'
         ? 'ANTHROPIC_AUTH_TOKEN'
         : 'none';
-  const parts = [
-    `name=${opts.name}`,
-    `type=${opts.type}`,
-    'runtime=Claude Code',
-  ];
+  const parts = [`name=${opts.name}`];
   if (storedLogin) {
     parts.push('stored login');
     const writtenBase = env.ANTHROPIC_BASE_URL?.trim();
@@ -263,8 +260,6 @@ export function formatClaudeStartupLog(opts: {
     parts.push(`baseURL=${effective.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
     parts.push(`model=${effective.ANTHROPIC_MODEL?.trim() || '(unset)'}`);
   }
-  parts.push(`ANTHROPIC_API_KEY=${apiKey}`);
-  parts.push(`ANTHROPIC_AUTH_TOKEN=${authToken}`);
   parts.push(`credential=${credential}`);
   return parts.join(' ');
 }

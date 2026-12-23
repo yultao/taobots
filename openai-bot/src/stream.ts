@@ -61,12 +61,12 @@ export function deskBotName(
 }
 
 /**
- * One startup line: name, type, OpenAI-compatible runtime, effective URL
- * and model, and whether OPENAI_API_KEY is set. Never includes the key.
+ * One startup line: name, effective URL and model, and whether a
+ * credential is set. Never includes the key. Type and runtime stay off
+ * the line because the `[openai-bot]` prefix already names them.
  */
 export function formatOpenAiStartupLog(opts: {
   name: string;
-  type?: string;
   env?: NodeJS.ProcessEnv;
 }): string {
   const env = opts.env ?? process.env;
@@ -75,11 +75,8 @@ export function formatOpenAiStartupLog(opts: {
   const model = cfg.forceMock ? 'mock' : cfg.model;
   return [
     `name=${opts.name}`,
-    `type=${opts.type ?? 'OpenAI stream bot'}`,
-    'runtime=OpenAI-compatible',
     `baseURL=${cfg.baseURL}`,
     `model=${model}`,
-    `OPENAI_API_KEY=${key}`,
     `credential=${key === 'set' ? 'OPENAI_API_KEY' : 'none'}`,
   ].join(' ');
 }

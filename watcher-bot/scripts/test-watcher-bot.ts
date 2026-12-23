@@ -20,7 +20,8 @@ const watcherIndex = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
   'utf8',
 );
-assert.match(watcherIndex, /name=\$\{botName\} type=Watcher/);
+assert.match(watcherIndex, /\[watcher-bot\] name=\$\{botName\}/);
+assert.doesNotMatch(watcherIndex, /type=Watcher/);
 assert.match(watcherIndex, /CHATAO_BOT_NAME/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-watcher-'));

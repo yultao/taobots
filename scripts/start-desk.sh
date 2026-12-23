@@ -122,8 +122,9 @@ start_bg() {
 }
 
 # Bot stdout goes to the log file. Copy only the startup line onto this
-# terminal so each bot prints once, with name, type, base URL, model, and
-# credential set/unset. The bot formatters never put the secret on that line.
+# terminal so each bot prints once, with name and, for model bots, base
+# URL, model, and credential set/unset. The bot formatters never put the
+# secret on that line.
 print_bot_startup_logs() {
   local deadline=$((SECONDS + 20))
   local total=${#LOG_FILES[@]}
@@ -141,7 +142,7 @@ print_bot_startup_logs() {
       logfile="${LOG_FILES[$i]}"
       line=""
       if [[ -f "$logfile" ]]; then
-        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao|watcher)\] name=' "$logfile" || true)"
+        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao-bot|watcher-bot)\] name=' "$logfile" || true)"
       fi
       if [[ -n "$line" ]]; then
         log "$line"
