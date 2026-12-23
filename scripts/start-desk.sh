@@ -65,6 +65,7 @@ TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
 LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
+LOG_FILES=()
 STARTED=0
 if [[ -z "${CHATAO_USERNAME:-}" ]]; then
   CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
@@ -111,11 +112,52 @@ start_bg() {
   local name="$1"
   shift
   mkdir -p "$LOG_DIR"
+  local logfile="$LOG_DIR/${name}.log"
   (
     cd "$DESK"
-    "$@" >"$LOG_DIR/${name}.log" 2>&1
+    "$@" >"$logfile" 2>&1
   ) &
   PIDS+=("$!")
+  LOG_FILES+=("$logfile")
+}
+
+# Bot stdout goes to the log file. Copy only the startup line onto this
+# terminal so the user sees name, type, base URL, model, and credential
+# set/unset. The bot formatters never put the secret on that line.
+print_bot_startup_logs() {
+  local deadline=$((SECONDS + 20))
+  local total=${#LOG_FILES[@]}
+  local printed=0
+  local -a done_flags=()
+  local i logfile line
+  for ((i = 0; i < total; i++)); do
+    done_flags[$i]=0
+  done
+  while (( printed < total && SECONDS < deadline )); do
+    for ((i = 0; i < total; i++)); do
+      if (( done_flags[i] == 1 )); then
+        continue
+      fi
+      logfile="${LOG_FILES[$i]}"
+      line=""
+      if [[ -f "$logfile" ]]; then
+        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao|watcher)\] name=' "$logfile" || true)"
+      fi
+      if [[ -n "$line" ]]; then
+        log "$line"
+        done_flags[$i]=1
+        printed=$((printed + 1))
+      fi
+    done
+    if (( printed < total )); then
+      sleep 0.1
+    fi
+  done
+  for ((i = 0; i < total; i++)); do
+    if (( done_flags[i] == 0 )); then
+      log "startup line missing in ${LOG_FILES[$i]}"
+    fi
+  done
 }
 
 write_mcp() {
@@ -220,5 +262,6 @@ if (( STARTED == 0 )); then
   fail "no desk bots started"
 fi
 
+print_bot_startup_logs
 log "READY — ${STARTED} desk bots started"
 wait

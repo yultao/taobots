@@ -33,6 +33,8 @@ assert.doesNotMatch(startSrc, /CHATAO_WS_URL/);
 assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
 assert.match(startSrc, /CHATAO_BOT_NAME=/);
+assert.match(startSrc, /print_bot_startup_logs/);
+assert.match(startSrc, /claude-bot\|openai-bot\|curatao\|watcher/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
@@ -116,6 +118,27 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
     printf 'CHATAO_BOT_NAME=%s\\n' "\${CHATAO_BOT_NAME-}"
   } >> "\$CHATAO_DESK_ENV_DUMP"
 fi
+prefix=openai-bot
+for arg in "\$@"; do
+  [[ "\$arg" == *claude-bot/src/index.ts ]] && prefix=claude-bot
+  [[ "\$arg" == *curatao-bot/src/index.ts ]] && prefix=curatao
+  [[ "\$arg" == *watcher-bot/src/index.ts ]] && prefix=watcher
+done
+if [[ "\$prefix" == watcher ]]; then
+  printf '[watcher] name=%s type=Watcher\\n' "\${CHATAO_BOT_NAME:-Watcher}"
+elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao ]]; then
+  key_state=unset
+  token_state=unset
+  [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && key_state=set
+  [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && token_state=set
+  printf '[%s] name=%s type=Claude Code bot runtime=Claude Code baseURL=%s model=%s ANTHROPIC_API_KEY=%s ANTHROPIC_AUTH_TOKEN=%s credential=none\\n' \\
+    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-http://127.0.0.1:11434}" "\${ANTHROPIC_MODEL:-qwen3}" "\$key_state" "\$token_state"
+else
+  key_state=unset
+  [[ -n "\${OPENAI_API_KEY:-}" ]] && key_state=set
+  printf '[openai-bot] name=%s type=OpenAI stream bot runtime=OpenAI-compatible baseURL=%s model=%s OPENAI_API_KEY=%s credential=none\\n' \\
+    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}" "\${OPENAI_MODEL:-qwen3}" "\$key_state"
+fi
 exec sleep 60
 `;
   for (const name of ['npm', 'npx']) {
@@ -127,7 +150,7 @@ exec sleep 60
 function waitReady(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {
     let output = '';
-    const timer = setTimeout(() => reject(new Error(`timeout\n${output}`)), 20000);
+    const timer = setTimeout(() => reject(new Error(`timeout\n${output}`)), 30000);
     const onData = (chunk: Buffer | string) => {
       output += chunk.toString();
       if (/READY — \d+ desk bots started/.test(output)) {
@@ -196,6 +219,11 @@ async function main() {
     assert.match(firstOut, /provision: login ok as admin/);
     assert.match(firstOut, /started bot grammar/);
     assert.match(firstOut, /started bot watcher/);
+    assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar type=OpenAI stream bot/);
+    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product type=Claude Code bot/);
+    assert.match(firstOut, /baseURL=/);
+    assert.match(firstOut, /model=/);
+    assert.match(firstOut, /OPENAI_API_KEY=unset/);
     assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(firstOut.includes('1234'), false);
     assert.equal(firstOut.includes('session-secret-token'), false);
@@ -259,6 +287,9 @@ async function main() {
     assert.equal(fromFileOut.includes('desk-secret-pass'), false);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
+    assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*OPENAI_API_KEY=set/);
+    assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*baseURL=https:\/\/api\.anthropic\.com .*model=desk-claude-model/);
+    assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     const dump = readFileSync(envDump, 'utf8');
     assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
     assert.match(dump, /^ANTHROPIC_BASE_URL=https:\/\/api\.anthropic\.com$/m);
