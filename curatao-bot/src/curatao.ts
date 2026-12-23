@@ -7,8 +7,8 @@
  * with `classification: null`. This bot is the intelligence, and it
  * is a Claude Code bot like George's other Claude bots. Filing
  * runs only when Curatao is mentioned: the deterministic harness
- * then reads that input directory and does all mechanical work
- * (settle, atomic move, frontmatter, no-overwrite, retry/backoff,
+ * then reads that input directory immediately and does all mechanical
+ * work (atomic move, frontmatter, no-overwrite, retry/backoff,
  * attempt recording). Process start does not watch, rescan, call
  * the model, or move files. The only judgment call — which
  * existing folder, with what confidence —
@@ -58,7 +58,6 @@ export const EXPORTAO_WORKDIR_NAME = 'taobot_exportao';
 export const PENDING_FOLDER = 'pending';
 
 const MAX_SEGMENT_CHARS = 3_000;
-const DEFAULT_SETTLE_MS = 2_000;
 const DEFAULT_RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 
@@ -78,8 +77,6 @@ export interface CurataoOptions {
   createRunner?: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   /** Standing duty from the server bots row, included in the prompt. */
   getDuty?: () => string;
-  /** A file must be untouched this long before it is classified. */
-  settleMs?: number;
   /** First retry delay after a model failure; doubles per attempt. */
   retryBaseMs?: number;
   now?: () => number;
@@ -284,7 +281,6 @@ export class Curatao {
   private readonly env: NodeJS.ProcessEnv;
   private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   private readonly getDuty: (() => string) | undefined;
-  private readonly settleMs: number;
   private readonly retryBaseMs: number;
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
@@ -302,7 +298,6 @@ export class Curatao {
     this.env = opts.env ?? process.env;
     this.createRunner = opts.createRunner ?? createClaudeRunner;
     this.getDuty = opts.getDuty;
-    this.settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
     this.retryBaseMs = opts.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
@@ -398,13 +393,10 @@ export class Curatao {
   }
 
   /**
-   * Mention path: wait for in-flight writes to settle, then file.
-   * Process start never calls this.
+   * Mention path: read the Exportao work directory and file pending
+   * Markdown immediately. Process start never calls this.
    */
   async fileOnMention(): Promise<ScanResult[]> {
-    if (this.settleMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, this.settleMs));
-    }
     return this.scanOnce();
   }
 
@@ -558,9 +550,6 @@ export class Curatao {
     let content: string;
     try {
       stat = fs.statSync(filePath);
-      if (this.now() - stat.mtimeMs < this.settleMs) {
-        return { file, outcome: 'skipped', detail: 'settling' };
-      }
       content = fs.readFileSync(filePath, 'utf8');
       const after = fs.statSync(filePath);
       if (after.mtimeMs !== stat.mtimeMs || after.size !== stat.size) {
@@ -670,13 +659,6 @@ export class Curatao {
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = '';
 
-function envMs(name: string): number | undefined {
-  const raw = process.env[name]?.trim();
-  if (!raw) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-}
-
 function runnerEnv(): NodeJS.ProcessEnv {
   return {
     ...process.env,
@@ -689,14 +671,12 @@ let curatao: Curatao | undefined;
 
 function instance(): Curatao {
   if (curatao) return curatao;
-  const settleMs = envMs('CURATAO_SETTLE_MS');
   const outputDir = resolveOutputDir();
   curatao = new Curatao({
     inputDir: resolveInputDir(outputDir),
     outputDir,
     env: runnerEnv(),
     getDuty: () => dutyText,
-    ...(settleMs !== undefined ? { settleMs } : {}),
   });
   return curatao;
 }
