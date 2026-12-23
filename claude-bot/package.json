@@ -8,9 +8,10 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:cli-env": "tsx scripts/test-cli-env.ts",
     "test:mcp-config": "tsx scripts/test-mcp-config.ts",
     "test:stream-parse": "tsx scripts/test-stream-parse.ts",
-    "test": "npm run test:mcp-config && npm run test:stream-parse",
+    "test": "npm run test:cli-env && npm run test:mcp-config && npm run test:stream-parse",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
