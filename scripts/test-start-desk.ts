@@ -20,7 +20,7 @@ const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch
 const startSrc = readFileSync(startDesk, 'utf8');
 assert.match(startSrc, /health check/);
 assert.match(startSrc, /reuse desk-state\.json/);
-assert.match(startSrc, /started bot/);
+assert.doesNotMatch(startSrc, /started bot/);
 assert.match(startSrc, /READY —/);
 assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
@@ -217,13 +217,18 @@ async function main() {
     assert.match(firstOut, /health check ok/);
     assert.match(firstOut, /login\/provision as admin/);
     assert.match(firstOut, /provision: login ok as admin/);
-    assert.match(firstOut, /started bot grammar/);
-    assert.match(firstOut, /started bot watcher/);
+    assert.doesNotMatch(firstOut, /started bot /);
     assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar type=OpenAI stream bot/);
     assert.match(firstOut, /start-desk: \[claude-bot\] name=Product type=Claude Code bot/);
     assert.match(firstOut, /baseURL=/);
     assert.match(firstOut, /model=/);
     assert.match(firstOut, /OPENAI_API_KEY=unset/);
+    const firstStartupLines = firstOut.split('\n').filter((line) =>
+      /start-desk: \[(openai-bot|claude-bot|curatao|watcher)\] name=/.test(line),
+    );
+    assert.equal(firstStartupLines.length, botKeys.length);
+    assert.match(firstStartupLines.find((line) => line.includes('name=Grammar')) ?? '', /type=.*baseURL=.*model=.*OPENAI_API_KEY=/);
+    assert.match(firstStartupLines.find((line) => line.includes('name=Product')) ?? '', /type=.*baseURL=.*model=.*ANTHROPIC_API_KEY=/);
     assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(firstOut.includes('1234'), false);
     assert.equal(firstOut.includes('session-secret-token'), false);
@@ -234,6 +239,11 @@ async function main() {
     reuse.kill('SIGTERM');
     assert.match(reuseOut, /reuse desk-state\.json/);
     assert.doesNotMatch(reuseOut, /login\/provision as/);
+    assert.doesNotMatch(reuseOut, /started bot /);
+    const reuseStartupLines = reuseOut.split('\n').filter((line) =>
+      /start-desk: \[(openai-bot|claude-bot|curatao|watcher)\] name=/.test(line),
+    );
+    assert.equal(reuseStartupLines.length, botKeys.length);
     assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(reuseOut.includes('bot-secret-token-'), false);
 
