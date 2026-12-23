@@ -81,7 +81,7 @@ mkdirSync(workdir, { recursive: true });
 const roomId = 'room_devs';
 const specsRoom = 'room_specs';
 const otherRoom = 'room_glass';
-const human = { id: 'user_george', kind: 'user' as const, displayName: 'George' };
+const human = { id: 'user_human', kind: 'user' as const, displayName: 'Human' };
 const botActor = { id: 'bot_coder', kind: 'bot' as const, displayName: 'Coder' };
 
 function msg(

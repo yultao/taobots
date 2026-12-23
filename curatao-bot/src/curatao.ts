@@ -5,7 +5,7 @@
  *
  * Exportao writes every completed segment into its work directory
  * with `classification: null`. This bot is the intelligence, and it
- * is a Claude Code bot like George's other Claude bots. Filing
+ * is a Claude Code bot. Filing
  * runs only when Curatao is mentioned: the deterministic harness
  * then reads that input directory immediately and does all mechanical
  * work (atomic move, frontmatter, no-overwrite, retry/backoff,
