@@ -1,5 +1,13 @@
 import { startBot } from '@chatao/sdk';
 import { duty, reply, runtime } from './claude.js';
+import { deskBotName, formatClaudeStartupLog } from './cli.js';
+
+console.log(
+  `[claude-bot] ${formatClaudeStartupLog({
+    name: deskBotName('claude-bot'),
+    type: 'Claude Code bot',
+  })}`,
+);
 
 const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
   /\/$/,

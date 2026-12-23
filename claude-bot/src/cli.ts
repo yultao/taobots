@@ -210,6 +210,65 @@ export function resolveClaudeModel(
   return model || undefined;
 }
 
+function credentialFlag(value: string | undefined): 'set' | 'unset' {
+  return value?.trim() ? 'set' : 'unset';
+}
+
+/** Desk bot display name from start-desk, or a fallback when started by hand. */
+export function deskBotName(
+  fallback: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return env.CHATAO_BOT_NAME?.trim() || fallback;
+}
+
+/**
+ * One startup line: name, type, Claude Code runtime, effective URL and
+ * model, and whether each credential is set. Never includes secret values.
+ * A stored Claude login is named instead of the local Ollama defaults.
+ */
+export function formatClaudeStartupLog(opts: {
+  name: string;
+  type: string;
+  env?: NodeJS.ProcessEnv;
+}): string {
+  const env = opts.env ?? process.env;
+  const storedLogin = hasClaudeStoredLogin(env);
+  const effective = applyClaudeHomeDefaults(env);
+  const apiKey = credentialFlag(effective.ANTHROPIC_API_KEY);
+  const authToken = credentialFlag(effective.ANTHROPIC_AUTH_TOKEN);
+  const credential = storedLogin
+    ? apiKey === 'set'
+      ? 'stored login+ANTHROPIC_API_KEY'
+      : authToken === 'set'
+        ? 'stored login+ANTHROPIC_AUTH_TOKEN'
+        : 'stored login'
+    : apiKey === 'set'
+      ? 'ANTHROPIC_API_KEY'
+      : authToken === 'set'
+        ? 'ANTHROPIC_AUTH_TOKEN'
+        : 'none';
+  const parts = [
+    `name=${opts.name}`,
+    `type=${opts.type}`,
+    'runtime=Claude Code',
+  ];
+  if (storedLogin) {
+    parts.push('stored login');
+    const writtenBase = env.ANTHROPIC_BASE_URL?.trim();
+    const writtenModel = env.ANTHROPIC_MODEL?.trim();
+    if (writtenBase) parts.push(`baseURL=${writtenBase}`);
+    if (writtenModel) parts.push(`model=${writtenModel}`);
+  } else {
+    parts.push(`baseURL=${effective.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
+    parts.push(`model=${effective.ANTHROPIC_MODEL?.trim() || '(unset)'}`);
+  }
+  parts.push(`ANTHROPIC_API_KEY=${apiKey}`);
+  parts.push(`ANTHROPIC_AUTH_TOKEN=${authToken}`);
+  parts.push(`credential=${credential}`);
+  return parts.join(' ');
+}
+
 /**
  * Child process env for one Claude spawn.
  * Inherit the process env, then apply local Ollama defaults for unset names

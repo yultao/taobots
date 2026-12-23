@@ -22,8 +22,16 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Curatao } from '../src/curatao.js';
 import { resolveExportDir } from '../src/export-dir.js';
+
+const curataoIndex = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
+  'utf8',
+);
+assert.match(curataoIndex, /type: 'Curatao'/);
+assert.match(curataoIndex, /formatClaudeStartupLog/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-'));
 const exportDir = path.join(dir, 'exports');

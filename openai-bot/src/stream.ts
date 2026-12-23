@@ -52,6 +52,38 @@ export function isLocalDefaultOpenAiBaseUrl(baseURL: string): boolean {
   return baseURL.replace(/\/+$/, '') === DEFAULT_OPENAI_BASE_URL;
 }
 
+/** Desk bot display name from start-desk, or a fallback when started by hand. */
+export function deskBotName(
+  fallback: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return env.CHATAO_BOT_NAME?.trim() || fallback;
+}
+
+/**
+ * One startup line: name, type, OpenAI-compatible runtime, effective URL
+ * and model, and whether OPENAI_API_KEY is set. Never includes the key.
+ */
+export function formatOpenAiStartupLog(opts: {
+  name: string;
+  type?: string;
+  env?: NodeJS.ProcessEnv;
+}): string {
+  const env = opts.env ?? process.env;
+  const cfg = resolveOpenAiConfig(env);
+  const key = cfg.apiKey ? 'set' : 'unset';
+  const model = cfg.forceMock ? 'mock' : cfg.model;
+  return [
+    `name=${opts.name}`,
+    `type=${opts.type ?? 'OpenAI stream bot'}`,
+    'runtime=OpenAI-compatible',
+    `baseURL=${cfg.baseURL}`,
+    `model=${model}`,
+    `OPENAI_API_KEY=${key}`,
+    `credential=${key === 'set' ? 'OPENAI_API_KEY' : 'none'}`,
+  ].join(' ');
+}
+
 /** Word-ish mock stream for smoke / offline demos. */
 export async function* mockCompletionStream(input: {
   userText: string;

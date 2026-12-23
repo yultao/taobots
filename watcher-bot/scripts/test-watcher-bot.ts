@@ -8,12 +8,20 @@
  * Run: npm test -w @chatao/watcher-bot
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 process.env.CHATAO_READER_ID = 'bot_live_reader';
 import { resolveScreenshotDir } from '../src/screenshot-dir.js';
 import { Watcher } from '../src/watcher.js';
+
+const watcherIndex = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
+  'utf8',
+);
+assert.match(watcherIndex, /name=\$\{botName\} type=Watcher/);
+assert.match(watcherIndex, /CHATAO_BOT_NAME/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-watcher-'));
 const shots = path.join(dir, 'shots');

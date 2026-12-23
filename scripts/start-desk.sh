@@ -135,11 +135,12 @@ READER_ID="$(
 
 log "starting desk bots from $STATE"
 
-while IFS=$'\t' read -r kind token room slug key; do
+while IFS=$'\t' read -r kind token room slug key name; do
   case "$kind" in
     openai)
       start_bg "taobot_${slug}" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         npm start -w @taobots/openai-bot
       ;;
@@ -147,6 +148,7 @@ while IFS=$'\t' read -r kind token room slug key; do
       start_bg "taobot_${slug}" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
         OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
@@ -158,6 +160,7 @@ while IFS=$'\t' read -r kind token room slug key; do
       write_mcp "$slug" "$workdir"
       start_bg "taobot_${slug}" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
@@ -168,6 +171,7 @@ while IFS=$'\t' read -r kind token room slug key; do
       write_mcp "$slug" "$workdir"
       start_bg "taobot_curatao" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
@@ -178,6 +182,7 @@ while IFS=$'\t' read -r kind token room slug key; do
       mkdir -p "$workdir"
       start_bg "taobot_watcher" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
         npx tsx "$DESK/watcher-bot/src/index.ts"
@@ -204,7 +209,8 @@ done < <(
           process.exit(1);
         }
         const slug = launch.claudeSlug[key] || key;
-        process.stdout.write([kind, bot.token, room.id, slug, key].join("\t") + "\n");
+        const name = bot.name || key;
+        process.stdout.write([kind, bot.token, room.id, slug, key, name].join("\t") + "\n");
       }
     }
   '

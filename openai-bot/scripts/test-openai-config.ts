@@ -8,6 +8,8 @@ import {
   DEFAULT_OPENAI_BASE_URL,
   DEFAULT_OPENAI_MODEL,
   createOpenAiStreamer,
+  deskBotName,
+  formatOpenAiStartupLog,
   isLocalDefaultOpenAiBaseUrl,
   resolveOpenAiConfig,
 } from '../src/stream.js';
@@ -58,6 +60,29 @@ const company = modeOf({
 });
 assert.equal(company.mode, 'live');
 assert.equal(company.model, DEFAULT_OPENAI_MODEL);
+
+const homeLog = formatOpenAiStartupLog({ name: 'Grammar', env: {} });
+assert.equal(
+  homeLog,
+  `name=Grammar type=OpenAI stream bot runtime=OpenAI-compatible baseURL=${DEFAULT_OPENAI_BASE_URL} model=${DEFAULT_OPENAI_MODEL} OPENAI_API_KEY=unset credential=none`,
+);
+
+const secretLog = formatOpenAiStartupLog({
+  name: 'Baotao',
+  env: {
+    OPENAI_BASE_URL: 'http://127.0.0.1:8325/v1',
+    OPENAI_API_KEY: 'secret-openai-key',
+    OPENAI_MODEL: 'projects',
+  },
+});
+assert.match(secretLog, /name=Baotao/);
+assert.match(secretLog, /baseURL=http:\/\/127\.0\.0\.1:8325\/v1/);
+assert.match(secretLog, /model=projects/);
+assert.match(secretLog, /OPENAI_API_KEY=set/);
+assert.match(secretLog, /credential=OPENAI_API_KEY/);
+assert.equal(secretLog.includes('secret-openai-key'), false);
+assert.equal(deskBotName('openai-bot', { CHATAO_BOT_NAME: 'Grammar' }), 'Grammar');
+assert.equal(deskBotName('openai-bot', {}), 'openai-bot');
 
 assert.deepEqual(
   modeOf({
