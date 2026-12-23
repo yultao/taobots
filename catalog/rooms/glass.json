@@ -12,8 +12,7 @@
     "bot_seed_rephrase",
     "bot_seed_chinese",
     "bot_seed_english",
-    "bot_seed_teacher",
-    "bot_seed_exportao_glass"
+    "bot_seed_teacher"
   ],
   "autoExport": true
 }

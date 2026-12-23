@@ -19,13 +19,17 @@ assert.doesNotMatch(indexSrc, /openai|claude|anthropic|model/i);
 assert.doesNotMatch(exportaoSrc, /createClaudeRunner|openai|ANTHROPIC_|OPENAI_/);
 assert.match(exportaoSrc, /autoJoinMemberships: false/);
 assert.match(exportaoSrc, /roomIds: \[roomId\]/);
+assert.doesNotMatch(exportaoSrc, /autoExport/);
 
 const desk = path.resolve(root, '..');
+const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as {
+  exportao: string[];
+  roomForBot: Record<string, string>;
+};
 const rooms = readdirSync(path.join(desk, 'catalog/rooms'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => JSON.parse(readFileSync(path.join(desk, 'catalog/rooms', f), 'utf8')) as {
     key: string;
-    autoExport?: boolean;
     members: string[];
   });
 const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
@@ -36,20 +40,33 @@ const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
     const key = raw.match(/^key: (\S+)/m)?.[1];
     return { id, key, file: f };
   });
+const exportRooms = new Set(['specs', 'design', 'pulls', 'devs', 'minutes']);
+assert.deepEqual(
+  [...launch.exportao].sort(),
+  [...exportRooms].map((key) => `exportao-${key}`).sort(),
+  'launch.json exportao keys are the five kept rooms',
+);
+assert.equal(exportaoBots.length, exportRooms.size, 'one Exportao catalog bot per kept room');
+for (const key of launch.exportao) {
+  const roomKey = launch.roomForBot[key];
+  assert.ok(roomKey, `${key} needs roomForBot`);
+  assert.ok(exportRooms.has(roomKey), `${key} must map to a kept room`);
+  const room = rooms.find((item) => item.key === roomKey);
+  const seat = exportaoBots.find((bot) => bot.key === key);
+  assert.ok(room, `catalog room ${roomKey} is missing`);
+  assert.ok(seat?.id, `catalog bot ${key} is missing`);
+  assert.ok(room!.members.includes(seat!.id!), `${roomKey} must invite ${seat!.id}`);
+  const others = rooms.filter((other) => other.key !== roomKey && other.members.includes(seat!.id!));
+  assert.equal(others.length, 0, `${key} must join only ${roomKey}`);
+}
 for (const room of rooms) {
-  if (room.autoExport) {
-    const seat = exportaoBots.find((bot) => bot.key === `exportao-${room.key}`);
-    assert.ok(seat?.id, `auto-export room ${room.key} needs an Exportao seat`);
-    assert.ok(room.members.includes(seat.id!), `${room.key} must invite ${seat.id}`);
-    const others = rooms.filter((other) => other.key !== room.key && other.members.includes(seat.id!));
-    assert.equal(others.length, 0, `${seat.key} must join only ${room.key}`);
+  const exportMembers = room.members.filter((id) => id.startsWith('bot_seed_exportao_'));
+  if (exportRooms.has(room.key)) {
+    assert.equal(exportMembers.length, 1, `${room.key} keeps one Exportao seat`);
+  } else {
+    assert.equal(exportMembers.length, 0, `${room.key} has no Exportao seat`);
   }
 }
-assert.equal(
-  exportaoBots.length,
-  rooms.filter((room) => room.autoExport).length,
-  'one Exportao seat per auto-export room',
-);
 const curatao = readFileSync(path.join(desk, 'catalog/bots/curatao.md'), 'utf8');
 assert.match(curatao, /_inbox/);
 assert.doesNotMatch(curatao, /only Robotao|only its own room|only this room/i);

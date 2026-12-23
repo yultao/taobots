@@ -7,8 +7,7 @@
   "autoActPolicy": "decide",
   "members": [
     "bot_seed_baotao",
-    "bot_seed_curatao",
-    "bot_seed_exportao_robotao"
+    "bot_seed_curatao"
   ],
   "autoExport": true
 }

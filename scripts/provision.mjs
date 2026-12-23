@@ -10,7 +10,8 @@
  * admin / 1234. Register happens when that username is new. Tokens are
  * written to desk-state.json (gitignored). If that file already exists,
  * skip unless CHATAO_DESK_REPROVISION=1. CHATAO_DESK_SYNC=1 adds missing
- * catalog bots and invites them into their rooms. Catalog ids such as
+ * catalog bots, invites them into their rooms, and removes leftover
+ * Exportao seats that are no longer in the catalog. Catalog ids such as
  * bot_seed_grammar are rewritten to the ids the API returns.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -227,6 +228,31 @@ if (syncOnly) {
           );
         }
       }
+    }
+    const catalogBotKeys = new Set(catalog.bots.map((spec) => spec.key));
+    for (const [key, live] of Object.entries(state.bots ?? {})) {
+      if (!key.startsWith('exportao-') || catalogBotKeys.has(key)) continue;
+      if (live?.id) {
+        for (const spec of catalog.rooms) {
+          const room = state.rooms?.[spec.key];
+          if (!room?.id) continue;
+          const removed = await api(`/api/rooms/${room.id}/members/${live.id}`, {
+            method: 'DELETE',
+            token,
+          });
+          if (removed.status !== 200 && removed.status !== 404) {
+            throw new Error(
+              `remove ${key} from ${spec.key} failed: ${removed.status} ${JSON.stringify(removed.body)}`,
+            );
+          }
+        }
+        const deleted = await api(`/api/bots/${live.id}`, { method: 'DELETE', token });
+        if (deleted.status !== 200 && deleted.status !== 404) {
+          throw new Error(`delete bot ${key} failed: ${deleted.status} ${JSON.stringify(deleted.body)}`);
+        }
+      }
+      delete state.bots[key];
+      console.log(`provision: removed bot ${key}`);
     }
     writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
     console.log(`provision: synced desk-state.json at ${statePath}`);
