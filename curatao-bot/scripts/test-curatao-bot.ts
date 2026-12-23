@@ -6,7 +6,8 @@
  * ANTHROPIC_* unchanged, re-exported segment re-classifies, no overwrite
  * of a different file, attempt recording prevents reclassify loops,
  * input/output dirs ignore the Chatao export path, single-instance lock,
- * unmentioned new export stays put, mention files it.
+ * unmentioned new export stays put, mention files a just-written export
+ * immediately without a 2 second wait.
  * Real Claude Code is Mac-pending; this stubs the CLI.
  * Run: npm test -w @chatao/curatao-bot
  */
@@ -19,6 +20,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,6 +49,7 @@ const curataoSrc = readFileSync(
 );
 assert.doesNotMatch(curataoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir|_inbox/);
 assert.doesNotMatch(curataoSrc, /fs\.watch|setInterval|CURATAO_SCAN_MS/);
+assert.doesNotMatch(curataoSrc, /CURATAO_SETTLE_MS|DEFAULT_SETTLE_MS|settleMs|settling/);
 assert.match(curataoIndex, /idle until a mention/);
 assert.doesNotMatch(curataoIndex, /filing watcher only|watcher keeps filing/);
 
@@ -137,7 +140,6 @@ const curatao = new Curatao({
   outputDir,
   env: claudeEnv(),
   getDuty: () => 'Curate the archive: file segments into existing folders.',
-  settleMs: 0,
   retryBaseMs: 1_000,
   now: () => nowMs,
   log: () => undefined,
@@ -294,7 +296,6 @@ try {
       ANTHROPIC_AUTH_TOKEN: '',
       ANTHROPIC_MODEL: '',
     }),
-    settleMs: 0,
     retryBaseMs: 1_000,
     now: () => nowMs,
     log: () => undefined,
@@ -315,7 +316,6 @@ try {
     inputDir,
     outputDir,
     env: claudeEnv({ CLAUDE_MOCK: '1' }),
-    settleMs: 0,
     retryBaseMs: 1_000,
     now: () => nowMs,
     log: () => undefined,
@@ -363,7 +363,6 @@ try {
     inputDir,
     outputDir,
     env: claudeEnv(),
-    settleMs: 0,
     log: () => undefined,
   });
   first.start();
@@ -414,7 +413,6 @@ try {
     ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
     FAKE_CLAUDE_RECORD: process.env.FAKE_CLAUDE_RECORD,
     FAKE_CLAUDE_DOWN_FILE: process.env.FAKE_CLAUDE_DOWN_FILE,
-    CURATAO_SETTLE_MS: process.env.CURATAO_SETTLE_MS,
   };
   const mentionTurn = (): BotTurn => ({
     roomId: 'robotao',
@@ -439,7 +437,6 @@ try {
     process.env.ANTHROPIC_MODEL = 'qwen3';
     process.env.FAKE_CLAUDE_RECORD = mentionRecord;
     process.env.FAKE_CLAUDE_DOWN_FILE = downPath;
-    process.env.CURATAO_SETTLE_MS = '0';
     delete process.env.CLAUDE_MOCK;
     delete process.env.CLAUDE_STREAM;
 
@@ -481,7 +478,17 @@ try {
     );
     assert.ok(!existsSync(mentionRecord), 'unmentioned export does not call the model');
 
+    const mentionMtimeMs = statSync(path.join(mentionInput, mentionFile)).mtimeMs;
+    assert.ok(
+      Date.now() - mentionMtimeMs < 2_000,
+      'mention sees a file whose mtime is younger than 2 seconds',
+    );
+    const mentionStarted = Date.now();
     const status = await reply(mentionTurn());
+    assert.ok(
+      Date.now() - mentionStarted < 2_000,
+      'mention files immediately without the 2 second wait',
+    );
     assert.match(status, /Filed this run: 1/);
     assert.ok(
       !existsSync(path.join(mentionInput, mentionFile)),
