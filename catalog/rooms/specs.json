@@ -9,7 +9,7 @@
     "bot_seed_review_reader",
     "bot_seed_gaps",
     "bot_seed_conflict",
-    "bot_seed_exportao_specs"
+    "bot_seed_exportao"
   ],
   "autoExport": true
 }

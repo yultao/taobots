@@ -40,13 +40,7 @@
   ],
   "curatao": ["curatao"],
   "watcher": ["watcher"],
-  "exportao": [
-    "exportao-devs",
-    "exportao-minutes",
-    "exportao-specs",
-    "exportao-design",
-    "exportao-pulls"
-  ],
+  "exportao": ["exportao"],
   "claudeSlug": {
     "product": "product",
     "designer": "designer",
@@ -105,11 +99,6 @@
     "designCommenter": "design",
     "pullsReader": "pulls",
     "pullsQuestioner": "pulls",
-    "pullsCommenter": "pulls",
-    "exportao-devs": "devs",
-    "exportao-minutes": "minutes",
-    "exportao-specs": "specs",
-    "exportao-design": "design",
-    "exportao-pulls": "pulls"
+    "pullsCommenter": "pulls"
   }
 }

@@ -234,10 +234,10 @@ while IFS=$'\t' read -r kind token room slug key name; do
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
     exportao)
-      workdir="$TAOBOT_HOME/taobot_${slug}"
+      workdir="$TAOBOT_HOME/taobot_exportao"
       mkdir -p "$workdir"
-      start_bg "taobot_${slug}" \
-        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+      start_bg "taobot_exportao" \
+        env CHATAO_BOT_TOKEN="$token" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" \
@@ -258,14 +258,15 @@ done < <(
     for (const kind of kinds) {
       for (const key of launch[kind]) {
         const bot = state.bots[key];
-        const room = state.rooms[launch.roomForBot[key]];
-        if (!bot || !room) {
+        const roomKey = launch.roomForBot[key];
+        const roomId = kind === "exportao" ? "-" : state.rooms[roomKey]?.id;
+        if (!bot || !roomId || (kind === "exportao" && roomKey)) {
           console.error("missing state for " + key);
           process.exit(1);
         }
         const slug = launch.claudeSlug[key] || key;
         const name = bot.name || key;
-        process.stdout.write([kind, bot.token, room.id, slug, key, name].join("\t") + "\n");
+        process.stdout.write([kind, bot.token, roomId, slug, key, name].join("\t") + "\n");
       }
     }
   '

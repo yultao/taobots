@@ -22,10 +22,8 @@ const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf
 assert.match(provisionSrc, /CHATAO_DESK_SYNC/);
 assert.match(provisionSrc, /removed bot/);
 assert.match(provisionSrc, /\/members\//);
-assert.deepEqual(
-  [...launch.exportao].sort(),
-  ['exportao-design', 'exportao-devs', 'exportao-minutes', 'exportao-pulls', 'exportao-specs'],
-);
+assert.deepEqual(launch.exportao, ['exportao']);
+assert.equal(launch.roomForBot.exportao, undefined);
 assert.match(startSrc, /health check/);
 assert.match(startSrc, /reuse desk-state\.json/);
 assert.doesNotMatch(startSrc, /started bot/);
@@ -269,20 +267,27 @@ async function main() {
     const leftoverState = JSON.parse(readFileSync(statePath, 'utf8')) as {
       bots: Record<string, { id: string; token: string; name: string }>;
     };
-    leftoverState.bots['exportao-glass'] = {
-      id: 'bot_exportao_glass_leftover',
-      token: 'bot-secret-token-exportao-glass',
-      name: 'Exportao',
-    };
+    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
+      leftoverState.bots[key] = {
+        id: `bot_${key}_leftover`,
+        token: `bot-secret-token-${key}`,
+        name: 'Exportao',
+      };
+    }
     writeFileSync(statePath, JSON.stringify(leftoverState, null, 2) + '\n');
     const dropped = spawn('bash', [startDesk], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const droppedOut = await waitReady(dropped);
     dropped.kill('SIGTERM');
-    assert.match(droppedOut, /provision: removed bot exportao-glass/);
+    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
+      assert.match(droppedOut, new RegExp(`provision: removed bot ${key}`));
+      assert.equal(droppedOut.includes(`bot-secret-token-${key}`), false);
+    }
     assert.match(droppedOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     const afterDrop = JSON.parse(readFileSync(statePath, 'utf8')) as { bots: Record<string, unknown> };
-    assert.equal(afterDrop.bots['exportao-glass'], undefined);
-    assert.equal(droppedOut.includes('bot-secret-token-exportao-glass'), false);
+    for (const key of ['exportao-specs', 'exportao-design', 'exportao-pulls', 'exportao-devs', 'exportao-minutes']) {
+      assert.equal(afterDrop.bots[key], undefined);
+    }
+    assert.ok(afterDrop.bots.exportao);
     const reuseStartupLines = reuseOut.split('\n').filter((line) =>
       /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
     );
