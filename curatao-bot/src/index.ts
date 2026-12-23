@@ -16,7 +16,7 @@ const url = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
 
 if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
   console.warn(
-    '[curatao] CHATAO_BOT_TOKEN unset — filing watcher only, no roster presence',
+    '[curatao] CHATAO_BOT_TOKEN unset — idle until a mention; no roster presence and no filing',
   );
   await start();
 } else {
@@ -24,7 +24,7 @@ if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
     await startBot({ duty, reply, start, runtime: runtime(), url, httpUrl });
   } catch (err) {
     console.warn(
-      `[curatao] chat connect failed (${err instanceof Error ? err.message : String(err)}) — watcher keeps filing`,
+      `[curatao] chat connect failed (${err instanceof Error ? err.message : String(err)}) — idle; filing waits for a mention`,
     );
     await start();
   }

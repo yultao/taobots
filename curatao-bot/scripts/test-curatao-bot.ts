@@ -5,7 +5,8 @@
  * bad JSON stays, mock mode never files, the Claude child inherits
  * ANTHROPIC_* unchanged, re-exported segment re-classifies, no overwrite
  * of a different file, attempt recording prevents reclassify loops,
- * input/output dirs ignore the Chatao export path, single-instance lock.
+ * input/output dirs ignore the Chatao export path, single-instance lock,
+ * unmentioned new export stays put, mention files it.
  * Real Claude Code is Mac-pending; this stubs the CLI.
  * Run: npm test -w @chatao/curatao-bot
  */
@@ -23,7 +24,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Curatao, resolveInputDir, resolveOutputDir } from '../src/curatao.js';
+import type { BotTurn } from '@chatao/sdk';
+import {
+  Curatao,
+  reply,
+  resolveInputDir,
+  resolveOutputDir,
+  start,
+} from '../src/curatao.js';
 
 const curataoIndex = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
@@ -38,6 +46,9 @@ const curataoSrc = readFileSync(
   'utf8',
 );
 assert.doesNotMatch(curataoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir|_inbox/);
+assert.doesNotMatch(curataoSrc, /fs\.watch|setInterval|CURATAO_SCAN_MS/);
+assert.match(curataoIndex, /idle until a mention/);
+assert.doesNotMatch(curataoIndex, /filing watcher only|watcher keeps filing/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-'));
 const inputDir = path.join(dir, 'taobot_exportao');
@@ -371,7 +382,7 @@ try {
     });
     // Same pid in this test process: simulate another holder by pid file.
     writeFileSync(path.join(outputDir, '.curatao.lock'), '1\n');
-    assert.throws(() => second.start(), /already watches/);
+    assert.throws(() => second.start(), /already runs/);
   } finally {
     writeFileSync(
       path.join(outputDir, '.curatao.lock'),
@@ -385,6 +396,109 @@ try {
     [],
     'no temp files left behind',
   );
+
+  // Unmentioned new export is not filed. A mention files it.
+  const mentionRoot = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-mention-'));
+  const mentionInput = path.join(mentionRoot, 'taobot_exportao');
+  const mentionOutput = path.join(mentionRoot, 'taobot_curatao');
+  mkdirSync(mentionInput, { recursive: true });
+  mkdirSync(path.join(mentionOutput, 'chatao'), { recursive: true });
+  const mentionRecord = path.join(mentionRoot, 'claude-record.jsonl');
+  const savedEnv: Record<string, string | undefined> = {
+    CLAUDE_BIN: process.env.CLAUDE_BIN,
+    CLAUDE_WORKDIR: process.env.CLAUDE_WORKDIR,
+    CLAUDE_MOCK: process.env.CLAUDE_MOCK,
+    CLAUDE_STREAM: process.env.CLAUDE_STREAM,
+    ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+    ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
+    ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
+    FAKE_CLAUDE_RECORD: process.env.FAKE_CLAUDE_RECORD,
+    FAKE_CLAUDE_DOWN_FILE: process.env.FAKE_CLAUDE_DOWN_FILE,
+    CURATAO_SETTLE_MS: process.env.CURATAO_SETTLE_MS,
+  };
+  const mentionTurn = (): BotTurn => ({
+    roomId: 'robotao',
+    messageId: 'msg_mention',
+    text: '@Curatao file pending exports',
+    fromName: 'George',
+    fromKind: 'user',
+    duty: 'Curate the archive: file segments into existing folders.',
+    botName: 'Curatao',
+    transcript: '',
+    roster: '',
+    correlationId: 'corr_mention',
+    token: 'test-token',
+    httpUrl: 'http://127.0.0.1:8787',
+    progress: () => undefined,
+  });
+  try {
+    process.env.CLAUDE_BIN = fakeClaude;
+    process.env.CLAUDE_WORKDIR = mentionOutput;
+    process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:11434';
+    process.env.ANTHROPIC_AUTH_TOKEN = 'ollama';
+    process.env.ANTHROPIC_MODEL = 'qwen3';
+    process.env.FAKE_CLAUDE_RECORD = mentionRecord;
+    process.env.FAKE_CLAUDE_DOWN_FILE = downPath;
+    process.env.CURATAO_SETTLE_MS = '0';
+    delete process.env.CLAUDE_MOCK;
+    delete process.env.CLAUDE_STREAM;
+
+    start();
+    const mentionFile = '2026-12-20-0000-Devs-bbbb0001.md';
+    writeFileSync(
+      path.join(mentionInput, mentionFile),
+      [
+        '---',
+        'room: Devs',
+        'date: 2026-12-20T00:00:00.000Z',
+        'timeline: msg_bbbb0001',
+        'messages: 2',
+        'auto: true',
+        'segment: corr-bbbb0001',
+        'classification: null',
+        '---',
+        '',
+        '# Devs · Mention files this',
+        '',
+        '## George · 2026-12-20T00:00:00.000Z · msg_bbbb0001',
+        '',
+        'Mention files this',
+        '',
+        '## Coder · 2026-12-20T00:01:00.000Z · msg_reply',
+        '',
+        'Ready.',
+        '',
+      ].join('\n'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.ok(
+      existsSync(path.join(mentionInput, mentionFile)),
+      'unmentioned new export stays in the Exportao work directory',
+    );
+    assert.ok(
+      !existsSync(path.join(mentionOutput, 'chatao', mentionFile)),
+      'unmentioned new export is not filed',
+    );
+    assert.ok(!existsSync(mentionRecord), 'unmentioned export does not call the model');
+
+    const status = await reply(mentionTurn());
+    assert.match(status, /Filed this run: 1/);
+    assert.ok(
+      !existsSync(path.join(mentionInput, mentionFile)),
+      'mention moves the export out of the Exportao work directory',
+    );
+    assert.ok(
+      existsSync(path.join(mentionOutput, 'chatao', mentionFile)),
+      'mention files the export into the Curatao work directory',
+    );
+    assert.ok(existsSync(mentionRecord), 'mention calls the model');
+  } finally {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(mentionRoot, { recursive: true, force: true });
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

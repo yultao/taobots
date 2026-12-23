@@ -5,11 +5,13 @@
  *
  * Exportao writes every completed segment into its work directory
  * with `classification: null`. This bot is the intelligence, and it
- * is a Claude Code bot like George's other Claude bots: the
- * deterministic harness here watches that input directory and does
- * all mechanical work (settle, atomic move, frontmatter,
- * no-overwrite, retry/backoff, attempt recording); the only
- * judgment call — which existing folder, with what confidence —
+ * is a Claude Code bot like George's other Claude bots. Filing
+ * runs only when Curatao is mentioned: the deterministic harness
+ * then reads that input directory and does all mechanical work
+ * (settle, atomic move, frontmatter, no-overwrite, retry/backoff,
+ * attempt recording). Process start does not watch, rescan, call
+ * the model, or move files. The only judgment call — which
+ * existing folder, with what confidence —
  * goes to Claude Code via the shared claude-bot runtime
  * (createClaudeRunner: the Claude CLI reads ANTHROPIC_BASE_URL,
  * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL;
@@ -57,7 +59,6 @@ export const PENDING_FOLDER = 'pending';
 
 const MAX_SEGMENT_CHARS = 3_000;
 const DEFAULT_SETTLE_MS = 2_000;
-const DEFAULT_SCAN_MS = 30_000;
 const DEFAULT_RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 
@@ -79,8 +80,6 @@ export interface CurataoOptions {
   getDuty?: () => string;
   /** A file must be untouched this long before it is classified. */
   settleMs?: number;
-  /** Periodic rescan interval while running (watch is the fast path). */
-  scanMs?: number;
   /** First retry delay after a model failure; doubles per attempt. */
   retryBaseMs?: number;
   now?: () => number;
@@ -286,16 +285,11 @@ export class Curatao {
   private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   private readonly getDuty: (() => string) | undefined;
   private readonly settleMs: number;
-  private readonly scanMs: number;
   private readonly retryBaseMs: number;
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
 
-  private watcher: fs.FSWatcher | undefined;
-  private interval: ReturnType<typeof setInterval> | undefined;
-  private debounce: ReturnType<typeof setTimeout> | undefined;
-  private scanning = false;
-  private scanDirty = false;
+  private scanChain: Promise<void> = Promise.resolve();
   private lockPath: string | undefined;
 
   /** Last filing/error, for the mention status reply. */
@@ -309,7 +303,6 @@ export class Curatao {
     this.createRunner = opts.createRunner ?? createClaudeRunner;
     this.getDuty = opts.getDuty;
     this.settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
-    this.scanMs = opts.scanMs ?? DEFAULT_SCAN_MS;
     this.retryBaseMs = opts.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
@@ -373,7 +366,7 @@ export class Curatao {
         }
         if (alive) {
           throw new Error(
-            `another curatao-bot (pid ${holderPid}) already watches ${this.inputDir} (${lockPath})`,
+            `another curatao-bot (pid ${holderPid}) already runs for ${this.inputDir} (${lockPath})`,
           );
         }
         fs.unlinkSync(lockPath); // stale: take over and retry
@@ -393,45 +386,36 @@ export class Curatao {
     this.lockPath = undefined;
   }
 
-  /** Watch the Exportao work directory + periodic rescan. Throws if another instance holds the lock. */
+  /** Hold the single-instance lock. Does not watch, scan, or file. Throws if another instance holds the lock. */
   start(): void {
     if (this.lockPath) return;
     this.acquireLock();
     fs.mkdirSync(this.inputDir, { recursive: true });
-    this.watcher = fs.watch(this.inputDir, () => this.scheduleScan());
-    this.interval = setInterval(() => this.scheduleScan(), this.scanMs);
-    this.interval.unref?.();
-    this.scheduleScan();
   }
 
   stop(): void {
-    this.watcher?.close();
-    this.watcher = undefined;
-    if (this.interval) clearInterval(this.interval);
-    if (this.debounce) clearTimeout(this.debounce);
-    this.interval = undefined;
-    this.debounce = undefined;
     this.releaseLock();
   }
 
-  private scheduleScan(): void {
-    if (this.debounce) clearTimeout(this.debounce);
-    // Settle debounce: let the server finish writing before we look.
-    this.debounce = setTimeout(() => {
-      void this.scanOnce().catch((err) =>
-        this.log(`scan failed: ${err instanceof Error ? err.message : String(err)}`),
-      );
-    }, Math.min(this.settleMs, 1_000));
-    this.debounce.unref?.();
+  /**
+   * Mention path: wait for in-flight writes to settle, then file.
+   * Process start never calls this.
+   */
+  async fileOnMention(): Promise<ScanResult[]> {
+    if (this.settleMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.settleMs));
+    }
+    return this.scanOnce();
   }
 
-  /** One pass over the Exportao work directory. Serialized: overlapping calls coalesce. */
+  /** One pass over the Exportao work directory. Serialized: overlapping calls wait. */
   async scanOnce(): Promise<ScanResult[]> {
-    if (this.scanning) {
-      this.scanDirty = true;
-      return [];
-    }
-    this.scanning = true;
+    let release!: () => void;
+    const previous = this.scanChain;
+    this.scanChain = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
     try {
       const results: ScanResult[] = [];
       let files: string[] = [];
@@ -448,11 +432,7 @@ export class Curatao {
       }
       return results;
     } finally {
-      this.scanning = false;
-      if (this.scanDirty) {
-        this.scanDirty = false;
-        this.scheduleScan();
-      }
+      release();
     }
   }
 
@@ -710,7 +690,6 @@ let curatao: Curatao | undefined;
 function instance(): Curatao {
   if (curatao) return curatao;
   const settleMs = envMs('CURATAO_SETTLE_MS');
-  const scanMs = envMs('CURATAO_SCAN_MS');
   const outputDir = resolveOutputDir();
   curatao = new Curatao({
     inputDir: resolveInputDir(outputDir),
@@ -718,7 +697,6 @@ function instance(): Curatao {
     env: runnerEnv(),
     getDuty: () => dutyText,
     ...(settleMs !== undefined ? { settleMs } : {}),
-    ...(scanMs !== undefined ? { scanMs } : {}),
   });
   return curatao;
 }
@@ -728,11 +706,11 @@ function statusText(): string {
   const runner = createClaudeRunner(runnerEnv());
   const folders = active.listProjectFolders();
   return [
-    `Curatao status: watching \`${active.inputDir}\` via ${claudeModelLabel(runner)} (${runner.mode}).`,
+    `Curatao status: files from \`${active.inputDir}\` on mention via ${claudeModelLabel(runner)} (${runner.mode}).`,
     `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in the Exportao work directory)'}.`,
     `Pending: ${active.pendingCount()}. Filed this run: ${active.filedThisRun}.`,
     `Last action: ${active.lastAction}.`,
-    'Confident filings (confidence >= 0.7 into an existing folder) move automatically; the rest stay in the Exportao work directory with the attempt recorded in frontmatter.',
+    'Confident filings (confidence >= 0.7 into an existing folder) move when mentioned; the rest stay in the Exportao work directory with the attempt recorded in frontmatter.',
   ].join('\n');
 }
 
@@ -746,13 +724,20 @@ export function runtime(): BotRuntimeIdentity {
   };
 }
 
-/** When mentioned, reply with filing status. Do not start a new filing from chat. */
+/** When mentioned, file pending Exportao segments, then reply with filing status. */
 export async function reply(turn: BotTurn): Promise<string> {
   dutyText = turn.duty;
+  const active = instance();
+  try {
+    await active.fileOnMention();
+  } catch (err) {
+    active.lastAction = `filing failed: ${err instanceof Error ? err.message : String(err)}`;
+    console.error(`[curatao] ${active.lastAction}`);
+  }
   return statusText();
 }
 
-/** Watch the Exportao work directory and file confident segments into existing project folders. */
+/** Hold the lock and stay idle until a mention files from the Exportao work directory. */
 export function start(): void {
   const active = instance();
   const probe = createClaudeRunner(runnerEnv());
@@ -763,7 +748,7 @@ export function start(): void {
     process.exit(1);
   }
   console.log(
-    `[curatao] watching ${active.inputDir} runtime=${claudeModelLabel(probe)} ` +
+    `[curatao] idle until mentioned input=${active.inputDir} runtime=${claudeModelLabel(probe)} ` +
       `mode=${probe.mode} workdir=${probe.workdir} ` +
       `folders=${active.listProjectFolders().join(',') || '(none yet)'} ` +
       `pending=${active.pendingCount()}`,
