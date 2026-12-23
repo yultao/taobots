@@ -100,22 +100,18 @@ assert(hasClaudeStoredLogin(isolatedEnv(home)), 'oauthAccount counts as stored l
 
 const homeLog = formatClaudeStartupLog({
   name: 'Product',
-  type: 'Claude Code bot',
   env: isolatedEnv(mkdtempSync(path.join(tmpdir(), 'claude-startup-home-'))),
 });
 assert(homeLog.includes('name=Product'), 'startup log names the bot');
-assert(homeLog.includes('type=Claude Code bot'), 'startup log names the type');
-assert(homeLog.includes('runtime=Claude Code'), 'startup log names the runtime');
+assert(!homeLog.includes('type='), 'startup log omits type');
+assert(!homeLog.includes('runtime='), 'startup log omits runtime');
 assert(homeLog.includes(`baseURL=${DEFAULT_CLAUDE_OLLAMA_BASE_URL}`), 'startup log uses default base url');
 assert(homeLog.includes(`model=${DEFAULT_CLAUDE_OLLAMA_MODEL}`), 'startup log uses default model');
-assert(homeLog.includes('ANTHROPIC_API_KEY=unset'), 'startup log marks empty api key unset');
-assert(homeLog.includes('ANTHROPIC_AUTH_TOKEN=set'), 'startup log marks default auth token set');
 assert(homeLog.includes('credential=ANTHROPIC_AUTH_TOKEN'), 'startup log names the credential in use');
 assert(!homeLog.includes(DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN), 'startup log does not print the auth token value');
 
 const secretLog = formatClaudeStartupLog({
   name: 'Engineer',
-  type: 'Claude Code bot',
   env: isolatedEnv(mkdtempSync(path.join(tmpdir(), 'claude-startup-secret-')), {
     ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
     ANTHROPIC_API_KEY: 'secret-claude-key',
@@ -125,8 +121,6 @@ const secretLog = formatClaudeStartupLog({
 });
 assert(secretLog.includes('baseURL=https://api.anthropic.com'), 'written base url is logged');
 assert(secretLog.includes('model=company-model'), 'written model is logged');
-assert(secretLog.includes('ANTHROPIC_API_KEY=set'), 'written api key is set');
-assert(secretLog.includes('ANTHROPIC_AUTH_TOKEN=set'), 'written auth token is set');
 assert(secretLog.includes('credential=ANTHROPIC_API_KEY'), 'api key is the credential in use');
 assert(!secretLog.includes('secret-claude-key'), 'startup log does not print the api key');
 assert(!secretLog.includes('secret-claude-token'), 'startup log does not print the auth token');
@@ -141,7 +135,6 @@ writeFileSync(
 );
 const loginLog = formatClaudeStartupLog({
   name: 'Product',
-  type: 'Claude Code bot',
   env: isolatedEnv(loginHome),
 });
 assert(loginLog.includes('stored login'), 'stored login is named');
@@ -155,10 +148,10 @@ assert(deskBotName('claude-bot', {}) === 'claude-bot', 'desk bot name falls back
 
 const curataoLog = formatClaudeStartupLog({
   name: 'Curatao',
-  type: 'Curatao',
   env: isolatedEnv(mkdtempSync(path.join(tmpdir(), 'claude-startup-curatao-'))),
 });
 assert(curataoLog.includes('name=Curatao'), 'curatao startup log names the bot');
-assert(curataoLog.includes('type=Curatao'), 'curatao startup log names the type');
+assert(!curataoLog.includes('type='), 'curatao startup log omits type');
+assert(curataoLog.includes('credential='), 'curatao startup log names credential state');
 
 console.log(JSON.stringify({ ok: true, checks: 49 }, null, 2));

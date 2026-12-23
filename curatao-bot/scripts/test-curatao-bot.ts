@@ -30,8 +30,9 @@ const curataoIndex = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/index.ts'),
   'utf8',
 );
-assert.match(curataoIndex, /type: 'Curatao'/);
+assert.match(curataoIndex, /\[curatao-bot\]/);
 assert.match(curataoIndex, /formatClaudeStartupLog/);
+assert.doesNotMatch(curataoIndex, /type: 'Curatao'/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-'));
 const exportDir = path.join(dir, 'exports');

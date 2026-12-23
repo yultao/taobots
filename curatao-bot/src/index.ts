@@ -3,9 +3,8 @@ import { deskBotName, formatClaudeStartupLog } from '@taobots/claude-bot/src/cli
 import { duty, reply, runtime, start } from './curatao.js';
 
 console.log(
-  `[curatao] ${formatClaudeStartupLog({
+  `[curatao-bot] ${formatClaudeStartupLog({
     name: deskBotName('Curatao'),
-    type: 'Curatao',
   })}`,
 );
 

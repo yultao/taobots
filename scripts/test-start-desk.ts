@@ -34,7 +34,7 @@ assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
 assert.match(startSrc, /CHATAO_BOT_NAME=/);
 assert.match(startSrc, /print_bot_startup_logs/);
-assert.match(startSrc, /claude-bot\|openai-bot\|curatao\|watcher/);
+assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
@@ -121,23 +121,22 @@ fi
 prefix=openai-bot
 for arg in "\$@"; do
   [[ "\$arg" == *claude-bot/src/index.ts ]] && prefix=claude-bot
-  [[ "\$arg" == *curatao-bot/src/index.ts ]] && prefix=curatao
-  [[ "\$arg" == *watcher-bot/src/index.ts ]] && prefix=watcher
+  [[ "\$arg" == *curatao-bot/src/index.ts ]] && prefix=curatao-bot
+  [[ "\$arg" == *watcher-bot/src/index.ts ]] && prefix=watcher-bot
 done
-if [[ "\$prefix" == watcher ]]; then
-  printf '[watcher] name=%s type=Watcher\\n' "\${CHATAO_BOT_NAME:-Watcher}"
-elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao ]]; then
-  key_state=unset
-  token_state=unset
-  [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && key_state=set
-  [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && token_state=set
-  printf '[%s] name=%s type=Claude Code bot runtime=Claude Code baseURL=%s model=%s ANTHROPIC_API_KEY=%s ANTHROPIC_AUTH_TOKEN=%s credential=none\\n' \\
-    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-http://127.0.0.1:11434}" "\${ANTHROPIC_MODEL:-qwen3}" "\$key_state" "\$token_state"
+if [[ "\$prefix" == watcher-bot ]]; then
+  printf '[watcher-bot] name=%s\\n' "\${CHATAO_BOT_NAME:-Watcher}"
+elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao-bot ]]; then
+  cred=none
+  [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && cred=ANTHROPIC_AUTH_TOKEN
+  [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && cred=ANTHROPIC_API_KEY
+  printf '[%s] name=%s baseURL=%s model=%s credential=%s\\n' \\
+    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-http://127.0.0.1:11434}" "\${ANTHROPIC_MODEL:-qwen3}" "\$cred"
 else
-  key_state=unset
-  [[ -n "\${OPENAI_API_KEY:-}" ]] && key_state=set
-  printf '[openai-bot] name=%s type=OpenAI stream bot runtime=OpenAI-compatible baseURL=%s model=%s OPENAI_API_KEY=%s credential=none\\n' \\
-    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}" "\${OPENAI_MODEL:-qwen3}" "\$key_state"
+  cred=none
+  [[ -n "\${OPENAI_API_KEY:-}" ]] && cred=OPENAI_API_KEY
+  printf '[openai-bot] name=%s baseURL=%s model=%s credential=%s\\n' \\
+    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}" "\${OPENAI_MODEL:-qwen3}" "\$cred"
 fi
 exec sleep 60
 `;
@@ -218,17 +217,25 @@ async function main() {
     assert.match(firstOut, /login\/provision as admin/);
     assert.match(firstOut, /provision: login ok as admin/);
     assert.doesNotMatch(firstOut, /started bot /);
-    assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar type=OpenAI stream bot/);
-    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product type=Claude Code bot/);
+    assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar baseURL=/);
+    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product baseURL=/);
+    assert.match(firstOut, /start-desk: \[watcher-bot\] name=Watcher/);
+    assert.match(firstOut, /start-desk: \[curatao-bot\] name=Curatao /);
     assert.match(firstOut, /baseURL=/);
     assert.match(firstOut, /model=/);
-    assert.match(firstOut, /OPENAI_API_KEY=unset/);
+    assert.match(firstOut, /credential=none/);
+    assert.doesNotMatch(firstOut, /type=/);
+    assert.doesNotMatch(firstOut, /runtime=/);
     const firstStartupLines = firstOut.split('\n').filter((line) =>
-      /start-desk: \[(openai-bot|claude-bot|curatao|watcher)\] name=/.test(line),
+      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot)\] name=/.test(line),
     );
     assert.equal(firstStartupLines.length, botKeys.length);
-    assert.match(firstStartupLines.find((line) => line.includes('name=Grammar')) ?? '', /type=.*baseURL=.*model=.*OPENAI_API_KEY=/);
-    assert.match(firstStartupLines.find((line) => line.includes('name=Product')) ?? '', /type=.*baseURL=.*model=.*ANTHROPIC_API_KEY=/);
+    assert.match(firstStartupLines.find((line) => line.includes('name=Grammar')) ?? '', /baseURL=.*model=.*credential=/);
+    assert.match(firstStartupLines.find((line) => line.includes('name=Product')) ?? '', /baseURL=.*model=.*credential=/);
+    assert.equal(
+      (firstStartupLines.find((line) => line.includes('name=Watcher')) ?? '').includes('baseURL='),
+      false,
+    );
     assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(firstOut.includes('1234'), false);
     assert.equal(firstOut.includes('session-secret-token'), false);
@@ -241,7 +248,7 @@ async function main() {
     assert.doesNotMatch(reuseOut, /login\/provision as/);
     assert.doesNotMatch(reuseOut, /started bot /);
     const reuseStartupLines = reuseOut.split('\n').filter((line) =>
-      /start-desk: \[(openai-bot|claude-bot|curatao|watcher)\] name=/.test(line),
+      /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot)\] name=/.test(line),
     );
     assert.equal(reuseStartupLines.length, botKeys.length);
     assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
@@ -297,7 +304,7 @@ async function main() {
     assert.equal(fromFileOut.includes('desk-secret-pass'), false);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
-    assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*OPENAI_API_KEY=set/);
+    assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*credential=OPENAI_API_KEY/);
     assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*baseURL=https:\/\/api\.anthropic\.com .*model=desk-claude-model/);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     const dump = readFileSync(envDump, 'utf8');
