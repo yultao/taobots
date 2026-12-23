@@ -10,8 +10,7 @@
     "bot_seed_dispatcher",
     "bot_seed_survey",
     "bot_seed_researcher",
-    "bot_seed_reviewer",
-    "bot_seed_exportao_collect"
+    "bot_seed_reviewer"
   ],
   "autoExport": true
 }

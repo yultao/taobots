@@ -7,7 +7,7 @@ Layout:
 - `src/index.ts` — startup line and `start()`
 - `src/exportao.ts` — room watch and Markdown write
 
-The desk launches one Exportao seat per catalog room with `autoExport: true`. A seat never exports another room.
+The desk launches one Exportao seat for Specs, Design, Pulls, Devs, and Minutes. Seating is the catalog room members plus `scripts/launch.json` `roomForBot`. A seat never exports another room. Curatao still files every room's `_inbox` Markdown.
 
 ## Env
 
