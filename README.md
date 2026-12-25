@@ -9,7 +9,7 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | Path | Role |
 | --- | --- |
 | `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. |
-| `scripts/provision.mjs` | Login or register, then `POST /api/bots`, `POST /api/flows`, `POST /api/rooms`, invite, assign flow. Writes `desk-state.json` with live ids and tokens. |
+| `scripts/provision.mjs` | Login or register, then reconcile the desk against the server (the DB is the source of truth; `desk-state.json` is only an id/token cache). Creates or adopts bots/flows/rooms as needed and rewrites the cache. |
 | `.env.example` | Desk env template. Copy to gitignored `.env` in this repo. |
 | `scripts/start-desk.sh` | Runs provision when needed, then starts the desk bots. Loads `$TAOBOTS_ROOT/.env`. |
 | `scripts/launch.json` | Which runtime starts each catalog bot. |
@@ -55,7 +55,7 @@ npm install
 bash scripts/start-desk.sh
 ```
 
-`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). A second start reuses that file, adds any missing catalog bots, and does not recreate existing rooms or bots. Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database. Startup logs the health check, login or reuse, one line per bot, and failures. Passwords and bot tokens are not printed. Each bot process writes its name and, for model bots, the base URL, model, and whether a credential is set to `$TAOBOT_HOME/logs` (default `~/Taobots/logs`). Watcher and Exportao print only their names. `start-desk.sh` prints that same startup line once on the terminal. API keys and auth tokens are not printed. When every desk bot has started, the script prints `READY` with the bot count.
+`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Every start reconciles against the server: it lists bots, rooms, and flows and validates `desk-state.json` against them, because the server DB is the source of truth and that file is only a cache of live ids and bot tokens (keep it private; tokens cannot be read back from the server). Cached ids that are still live are kept with their cached tokens. A stale cache (rebuilt DB) is repaired by recreating what is missing; a deleted cache is repaired by adopting the existing bots (matched by name and duty, so duplicate names still match correctly), rooms, and flows, and minting fresh bot tokens. Room membership and flow assignment are restored, and duties naming dead ids are patched. The run prints what it fixed, or that nothing needed fixing. `CHATAO_DESK_REPROVISION=1` ignores the cache and creates a whole new desk; use it only on a fresh database. Startup logs the health check, login and reconcile fixes, one line per bot, and failures. Passwords and bot tokens are not printed. Each bot process writes its name and, for model bots, the base URL, model, and whether a credential is set to `$TAOBOT_HOME/logs` (default `~/Taobots/logs`). Watcher and Exportao print only their names. `start-desk.sh` prints that same startup line once on the terminal. API keys and auth tokens are not printed. When every desk bot has started, the script prints `READY` with the bot count.
 
 A fresh clone starts with `bash scripts/start-desk.sh` and no `.env`. Copy `.env.example` to `.env` only to override a default. Each bot package also has its own `.env.example`. `start-desk.sh` loads `$TAOBOTS_ROOT/.env` (default: this repo root). It does not load `../chatao/.env`. Variables already set in the shell win over the file. After load, desk bots see `CHATAO_URL`, `OPENAI_*`, `ANTHROPIC_*`, `BAOTAO_OPENAI_*`, and the admin vars from that file. The script logs that the taobots `.env` was loaded, or that none was found, and does not print values. `CHATAO_ROOT` still defaults to `../chatao` for the SDK. `.env` stays gitignored.
 
@@ -66,8 +66,9 @@ Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, defaul
 `provision.mjs` uses only:
 
 - `POST /api/auth/login` or `POST /api/auth/register`
-- `POST /api/bots` then `PATCH /api/bots/:id` so duties name the live bot ids
-- `POST /api/flows` with graph node ids remapped to those live ids
-- `POST /api/rooms` (catalog rooms set `autoExport: true`; the public server default is off)
-- `POST /api/rooms/:id/bots` for each member
+- `GET /api/bots`, `GET /api/rooms`, `GET /api/flows` to validate the cache against the server
+- `POST /api/bots` for missing bots, `POST /api/bots/:id/tokens` to mint a token for a kept or adopted bot whose token is not in the cache, then `PATCH /api/bots/:id` so duties name the live bot ids
+- `POST /api/flows` with graph node ids remapped to those live ids, `PATCH /api/flows/:id` when a surviving flow's graph names dead bots
+- `POST /api/rooms` for missing rooms (catalog rooms set `autoExport: true`; the public server default is off)
+- `POST /api/rooms/:id/bots` for each missing member
 - `PATCH /api/rooms/:id` to assign a flow

@@ -81,20 +81,16 @@ if ! curl -sf "$CHATAO_URL/api/health" >/dev/null; then
 fi
 log "health check ok"
 
-if [[ ! -f "$STATE" || "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
-  if [[ "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
-    log "login/provision as ${CHATAO_USERNAME} (CHATAO_DESK_REPROVISION=1)"
-  else
-    log "login/provision as ${CHATAO_USERNAME}"
-  fi
-  if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" node "$DESK/scripts/provision.mjs"; then
-    fail "provision failed"
-  fi
+# Provision reconciles against the server every start: desk-state.json
+# is only an id/token cache, so a rebuilt DB or a deleted cache file
+# is repaired instead of trusted.
+if [[ "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
+  log "login/provision as ${CHATAO_USERNAME} (CHATAO_DESK_REPROVISION=1)"
 else
-  log "reuse desk-state.json at $STATE"
-  if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" CHATAO_DESK_SYNC=1 node "$DESK/scripts/provision.mjs"; then
-    fail "provision sync failed"
-  fi
+  log "login/provision as ${CHATAO_USERNAME} (reconcile desk-state.json against server)"
+fi
+if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" node "$DESK/scripts/provision.mjs"; then
+  fail "provision failed"
 fi
 
 cleanup() {

@@ -1,19 +1,41 @@
 #!/usr/bin/env node
 /**
- * Create the personal desk on a running Chatao server through the HTTP API.
- * The server does not seed these rooms, bots, or flows.
+ * Reconcile the personal desk on a running Chatao server through the
+ * HTTP API. The server does not seed these rooms, bots, or flows.
  *
  *   CHATAO_USERNAME=… CHATAO_PASSWORD=… node scripts/provision.mjs
  *
  * Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_USERNAME /
  * CHATAO_ADMIN_PASSWORD when those are set, otherwise local default
- * admin / 1234. Register happens when that username is new. Tokens are
- * written to desk-state.json (gitignored). If that file already exists,
- * skip unless CHATAO_DESK_REPROVISION=1. CHATAO_DESK_SYNC=1 adds missing
- * catalog bots and invites them into their rooms. Catalog ids such as
- * bot_seed_grammar are rewritten to the ids the API returns.
+ * admin / 1234. Register happens when that username is new.
+ *
+ * The server DB is the source of truth. desk-state.json is only a
+ * cache of live ids + bot tokens (tokens cannot be read back from
+ * the server). Every run logs in, lists bots/rooms/flows, and
+ * validates the cache against the server:
+ *
+ * - Bot/room/flow id in the cache and still on the server: kept.
+ *   A kept bot's token comes from the cache; if the cache has no
+ *   token for it, a fresh token is minted (POST /api/bots/:id/tokens).
+ * - Cache entry stale (e.g. the DB was rebuilt) or catalog entry
+ *   missing from the cache: adopt the one unclaimed server bot with
+ *   the same name and duty (ids inside the duty are ignored when
+ *   comparing, so duplicate names like Reader still match the right
+ *   bot), minting a fresh token for it. Rooms/flows adopt by unique
+ *   name. Anything not adoptable is created from the catalog.
+ * - Room membership and flow assignment are brought back in line
+ *   with the catalog; duties that still name
+ *   catalog ids or replaced bot ids are patched to the live ids.
+ *
+ * So a rebuilt DB, a deleted desk-state.json, and a normal restart
+ * all converge on the same desk with no duplicates. The run prints
+ * what it fixed. CHATAO_DESK_REPROVISION=1 ignores the cache and
+ * creates a whole new desk (fresh-database use; on a populated
+ * server it duplicates). CHATAO_DESK_SYNC is accepted and means the
+ * same reconcile. Catalog ids such as bot_seed_grammar are rewrite
+ * keys only, never live ids.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,19 +50,11 @@ const username =
 const password =
   process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD || '1234';
 const displayName = process.env.CHATAO_DISPLAY_NAME?.trim() || username;
+const reprovision = process.env.CHATAO_DESK_REPROVISION === '1';
 
 if (username.length < 2 || password.length < 4) {
   console.error('Desk login needs username min 2 chars and password min 4 chars.');
   process.exit(1);
-}
-
-const syncOnly =
-  existsSync(statePath) &&
-  process.env.CHATAO_DESK_REPROVISION !== '1' &&
-  process.env.CHATAO_DESK_SYNC === '1';
-if (existsSync(statePath) && process.env.CHATAO_DESK_REPROVISION !== '1' && !syncOnly) {
-  console.log(`provision: reuse desk-state.json at ${statePath}; skip provision`);
-  process.exit(0);
 }
 
 function parseBotFile(file) {
@@ -96,6 +110,20 @@ function loadCatalog() {
     .filter((f) => f.endsWith('.json'))
     .map((f) => JSON.parse(readFileSync(path.join(catalogDir, 'flows', f), 'utf8')));
   return { bots, rooms, flows };
+}
+
+/** Cached ids/tokens. A missing or unreadable cache is not an error:
+ *  the server is checked anyway and the cache is rewritten. */
+function loadState() {
+  if (reprovision) return {};
+  if (!existsSync(statePath)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    console.log(`provision: desk-state.json at ${statePath} is unreadable; treating it as empty`);
+    return {};
+  }
 }
 
 async function api(pathname, { method = 'GET', token, body } = {}) {
@@ -162,7 +190,22 @@ function remapGraph(graph, idMap) {
   };
 }
 
+/**
+ * Duty text with every bot id blanked out, for adoption matching.
+ * A duty on the server names live ids; the catalog duty names
+ * catalog ids; after a DB rebuild both are meaningless, but the
+ * rest of the text still identifies the bot (Reader x4 included).
+ */
+function normalizeDuty(text) {
+  return String(text ?? '')
+    .replace(/\(id=[^\s)]+ kind=bot\)/g, '(id=* kind=bot)')
+    .replace(/\b(?:bot|room|flow)_seed_[a-z0-9_]+\b/g, '*')
+    .trim();
+}
+
 const catalog = loadCatalog();
+const state = loadState();
+const fixes = [];
 let token;
 try {
   token = await loginOrRegister();
@@ -172,80 +215,27 @@ try {
   process.exit(1);
 }
 
-if (syncOnly) {
-  const state = JSON.parse(readFileSync(statePath, 'utf8'));
-  const idMap = {};
-  for (const spec of catalog.bots) {
-    const live = state.bots?.[spec.key];
-    if (live?.id) idMap[spec.catalogId] = live.id;
+async function listLive(pathname, key) {
+  const res = await api(pathname, { token });
+  if (res.status !== 200 || !Array.isArray(res.body[key])) {
+    throw new Error(`list ${pathname} failed: ${res.status} ${JSON.stringify(res.body)}`);
   }
-  for (const spec of catalog.rooms) {
-    const live = state.rooms?.[spec.key];
-    if (live?.id) idMap[spec.catalogId] = live.id;
-  }
-  try {
-    for (const spec of catalog.bots) {
-      if (state.bots?.[spec.key]?.token) continue;
-      const created = await api('/api/bots', {
-        method: 'POST',
-        token,
-        body: {
-          name: spec.name,
-          description: rewriteIds(spec.description, idMap),
-          capabilities: spec.capabilities,
-          autoAct: spec.autoAct,
-        },
-      });
-      if (created.status !== 201) {
-        throw new Error(`create bot ${spec.key} failed: ${created.status} ${JSON.stringify(created.body)}`);
-      }
-      const botId = created.body.bot.id;
-      idMap[spec.catalogId] = botId;
-      state.bots[spec.key] = {
-        catalogId: spec.catalogId,
-        id: botId,
-        name: spec.name,
-        token: created.body.token,
-        autoAct: spec.autoAct,
-      };
-      console.log(`provision: added bot ${spec.key}`);
-    }
-    for (const spec of catalog.rooms) {
-      const room = state.rooms?.[spec.key];
-      if (!room?.id) throw new Error(`desk-state missing room ${spec.key}`);
-      for (const memberCatalogId of spec.members) {
-        const botId = idMap[memberCatalogId];
-        if (!botId) throw new Error(`room ${spec.key} member ${memberCatalogId} was not created`);
-        const invited = await api(`/api/rooms/${room.id}/bots`, {
-          method: 'POST',
-          token,
-          body: { botId },
-        });
-        if (invited.status !== 200 && invited.status !== 201) {
-          throw new Error(
-            `invite ${memberCatalogId} to ${spec.key} failed: ${invited.status} ${JSON.stringify(invited.body)}`,
-          );
-        }
-      }
-    }
-    writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
-    console.log(`provision: synced desk-state.json at ${statePath}`);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`provision failed: ${message}`);
-    process.exit(1);
-  }
-  process.exit(0);
+  return res.body[key];
 }
 
-console.log(
-  `provision: creating desk (${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows)`,
-);
-const idMap = {};
-const bots = {};
+async function mintToken(botId, key) {
+  const res = await api(`/api/bots/${botId}/tokens`, {
+    method: 'POST',
+    token,
+    body: { label: 'desk provision' },
+  });
+  if (res.status !== 201 || !res.body.token) {
+    throw new Error(`mint token for ${key} failed: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return res.body.token;
+}
 
-try {
-for (const spec of catalog.bots) {
+async function createBot(spec) {
   const created = await api('/api/bots', {
     method: 'POST',
     token,
@@ -259,116 +249,267 @@ for (const spec of catalog.bots) {
   if (created.status !== 201) {
     throw new Error(`create bot ${spec.key} failed: ${created.status} ${JSON.stringify(created.body)}`);
   }
-  const botId = created.body.bot.id;
-  idMap[spec.catalogId] = botId;
-  bots[spec.key] = {
-    catalogId: spec.catalogId,
-    id: botId,
-    name: spec.name,
-    token: created.body.token,
-    autoAct: spec.autoAct,
-  };
+  return { id: created.body.bot.id, token: created.body.token, description: spec.description };
 }
 
-for (const spec of catalog.bots) {
-  const live = bots[spec.key];
-  const description = rewriteIds(spec.description, idMap);
-  if (description === spec.description) continue;
-  const patched = await api(`/api/bots/${live.id}`, {
-    method: 'PATCH',
-    token,
-    body: { name: spec.name, description },
-  });
-  if (patched.status !== 200) {
-    throw new Error(`patch duty ${spec.key} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
-  }
-}
+try {
+  const liveBots = reprovision ? [] : await listLive('/api/bots', 'bots');
+  const liveRooms = reprovision ? [] : await listLive('/api/rooms', 'rooms');
+  const liveFlows = reprovision ? [] : await listLive('/api/flows', 'flows');
+  const liveBotById = new Map(liveBots.map((b) => [b.id, b]));
+  const liveRoomById = new Map(liveRooms.map((r) => [r.id, r]));
+  const liveFlowById = new Map(liveFlows.map((f) => [f.id, f]));
 
-const flows = {};
-for (const spec of catalog.flows) {
-  const created = await api('/api/flows', {
-    method: 'POST',
-    token,
-    body: { name: spec.name, graph: remapGraph(spec.graph, idMap) },
-  });
-  if (created.status !== 201) {
-    throw new Error(`create flow ${spec.name} failed: ${created.status} ${JSON.stringify(created.body)}`);
+  // ---- bots -------------------------------------------------------
+  // idMap rewrites catalog ids (and replaced stale ids) to live ids.
+  const idMap = {};
+  const bots = {};
+  const claimedBotIds = new Set();
+  // First pass: cache ids that are still live claim their bots, so
+  // adoption below never steals a bot another catalog entry owns.
+  for (const spec of catalog.bots) {
+    const cached = state.bots?.[spec.key];
+    if (cached?.id && liveBotById.has(cached.id)) claimedBotIds.add(cached.id);
   }
-  flows[spec.name] = { catalogId: spec.id, id: created.body.flow.id };
-  idMap[spec.id] = created.body.flow.id;
-}
-
-const rooms = {};
-for (const spec of catalog.rooms) {
-  const created = await api('/api/rooms', {
-    method: 'POST',
-    token,
-    body: {
-      name: spec.name,
-      visibility: spec.visibility,
-      autoActPolicy: spec.flowId ? 'mention' : spec.autoActPolicy,
-      ...(typeof spec.autoExport === 'boolean' ? { autoExport: spec.autoExport } : {}),
-    },
-  });
-  if (created.status !== 201) {
-    throw new Error(`create room ${spec.key} failed: ${created.status} ${JSON.stringify(created.body)}`);
-  }
-  const roomId = created.body.room.id;
-  rooms[spec.key] = { catalogId: spec.id, id: roomId, name: spec.name };
-  for (const memberCatalogId of spec.members) {
-    const botId = idMap[memberCatalogId];
-    if (!botId) throw new Error(`room ${spec.key} member ${memberCatalogId} was not created`);
-    const invited = await api(`/api/rooms/${roomId}/bots`, {
-      method: 'POST',
-      token,
-      body: { botId },
-    });
-    if (invited.status !== 200 && invited.status !== 201) {
-      throw new Error(
-        `invite ${memberCatalogId} to ${spec.key} failed: ${invited.status} ${JSON.stringify(invited.body)}`,
+  for (const spec of catalog.bots) {
+    const cached = state.bots?.[spec.key];
+    let live = cached?.id ? liveBotById.get(cached.id) : undefined;
+    let botToken = cached?.token;
+    if (live && botToken) {
+      // Kept as-is; token only exists in the cache.
+    } else if (live && !botToken) {
+      botToken = await mintToken(live.id, spec.key);
+      fixes.push(`minted a new token for ${spec.key} (cache had none)`);
+    } else {
+      if (cached?.id) {
+        fixes.push(`${spec.key}: cached bot ${cached.id} is not on the server (stale cache)`);
+      }
+      // Adopt the one unclaimed server bot with this name and duty.
+      const wanted = normalizeDuty(spec.description);
+      const matches = liveBots.filter(
+        (b) =>
+          !claimedBotIds.has(b.id) &&
+          b.name === spec.name &&
+          normalizeDuty(b.description) === wanted,
       );
+      if (matches.length === 1) {
+        live = matches[0];
+        claimedBotIds.add(live.id);
+        botToken = await mintToken(live.id, spec.key);
+        fixes.push(`adopted existing bot ${spec.key} (${live.id}) and minted a token`);
+      } else {
+        if (matches.length > 1) {
+          fixes.push(
+            `${spec.key}: ${matches.length} server bots match by name+duty; creating a fresh one instead of guessing`,
+          );
+        }
+        const created = await createBot(spec);
+        live = { id: created.id, name: spec.name, description: created.description, rooms: [] };
+        botToken = created.token;
+        claimedBotIds.add(live.id);
+        fixes.push(`created bot ${spec.key} (${live.id})`);
+      }
+      if (cached?.id && cached.id !== live.id) idMap[cached.id] = live.id;
     }
+    idMap[spec.catalogId] = live.id;
+    bots[spec.key] = {
+      catalogId: spec.catalogId,
+      id: live.id,
+      name: spec.name,
+      token: botToken,
+      autoAct: spec.autoAct,
+    };
+    spec.live = live;
   }
-  if (spec.flowId) {
-    const flowId = idMap[spec.flowId];
-    const patched = await api(`/api/rooms/${roomId}`, {
-      method: 'PATCH',
-      token,
-      body: { flowId, autoActPolicy: 'mention' },
-    });
-    if (patched.status !== 200) {
-      throw new Error(`assign flow on ${spec.key} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
-    }
-  } else if (spec.autoActPolicy && spec.autoActPolicy !== created.body.room.autoActPolicy) {
-    const patched = await api(`/api/rooms/${roomId}`, {
-      method: 'PATCH',
-      token,
-      body: { autoActPolicy: spec.autoActPolicy },
-    });
-    if (patched.status !== 200) {
-      throw new Error(`set policy on ${spec.key} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
-    }
-  }
-}
 
-mkdirSync(path.dirname(statePath), { recursive: true });
-writeFileSync(
-  statePath,
-  JSON.stringify(
-    {
-      url: base,
-      username,
-      bots,
-      rooms,
-      flows,
-      readerId: bots.meetingReader?.id ?? null,
-    },
-    null,
-    2,
-  ) + '\n',
-);
-console.log(`provisioned ${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows`);
-console.log(`wrote ${statePath}`);
+  // Duties must name live ids. Patch a bot only when its server duty
+  // still names a catalog id or a replaced stale id, so hand-edited
+  // duties are otherwise left alone.
+  for (const spec of catalog.bots) {
+    const current = spec.live.description ?? '';
+    const rewritten = rewriteIds(current, idMap);
+    const catalogDuty = rewriteIds(spec.description, idMap);
+    const next = rewritten !== current ? rewritten : current === '' ? catalogDuty : null;
+    if (next === null || next === current) continue;
+    const patched = await api(`/api/bots/${bots[spec.key].id}`, {
+      method: 'PATCH',
+      token,
+      body: { name: spec.name, description: next },
+    });
+    if (patched.status !== 200) {
+      throw new Error(`patch duty ${spec.key} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
+    }
+    fixes.push(`patched duty ids for ${spec.key}`);
+  }
+
+  // ---- flows ------------------------------------------------------
+  const flows = {};
+  const claimedFlowIds = new Set();
+  for (const spec of catalog.flows) {
+    const cached = state.flows?.[spec.name];
+    if (cached?.id && liveFlowById.has(cached.id)) claimedFlowIds.add(cached.id);
+  }
+  for (const spec of catalog.flows) {
+    const cached = state.flows?.[spec.name];
+    let live = cached?.id ? liveFlowById.get(cached.id) : undefined;
+    if (!live) {
+      if (cached?.id) {
+        fixes.push(`flow ${spec.name}: cached flow ${cached.id} is not on the server (stale cache)`);
+      }
+      const matches = liveFlows.filter((f) => !claimedFlowIds.has(f.id) && f.name === spec.name);
+      if (matches.length === 1) {
+        live = matches[0];
+        claimedFlowIds.add(live.id);
+        fixes.push(`adopted existing flow ${spec.name} (${live.id})`);
+      } else {
+        const created = await api('/api/flows', {
+          method: 'POST',
+          token,
+          body: { name: spec.name, graph: remapGraph(spec.graph, idMap) },
+        });
+        if (created.status !== 201) {
+          throw new Error(`create flow ${spec.name} failed: ${created.status} ${JSON.stringify(created.body)}`);
+        }
+        live = created.body.flow;
+        claimedFlowIds.add(live.id);
+        fixes.push(`created flow ${spec.name} (${live.id})`);
+      }
+      if (cached?.id && cached.id !== live.id) idMap[cached.id] = live.id;
+    }
+    idMap[spec.id] = live.id;
+    flows[spec.name] = { catalogId: spec.id, id: live.id };
+    // Graph node ids must be the live bot ids (bots may have been
+    // recreated above even when the flow itself survived). Remap the
+    // live graph rather than replacing it with the catalog graph, so
+    // canvas positions and hand edits on the server survive.
+    let wantedGraph = remapGraph(live.graph ?? spec.graph, idMap);
+    const deadNode = (wantedGraph.nodes ?? []).some(
+      (node) => node.kind === 'bot' && !claimedBotIds.has(node.id),
+    );
+    if (deadNode) wantedGraph = remapGraph(spec.graph, idMap);
+    if (JSON.stringify(live.graph) !== JSON.stringify(wantedGraph)) {
+      const patched = await api(`/api/flows/${live.id}`, {
+        method: 'PATCH',
+        token,
+        body: { graph: wantedGraph },
+      });
+      if (patched.status !== 200) {
+        throw new Error(`patch flow ${spec.name} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
+      }
+      fixes.push(`patched flow graph ids for ${spec.name}`);
+    }
+  }
+
+  // ---- rooms ------------------------------------------------------
+  const rooms = {};
+  const claimedRoomIds = new Set();
+  for (const spec of catalog.rooms) {
+    const cached = state.rooms?.[spec.key];
+    if (cached?.id && liveRoomById.has(cached.id)) claimedRoomIds.add(cached.id);
+  }
+  // Membership from the bot list: bot.rooms names its rooms.
+  const memberRoomIdsByBot = new Map(
+    liveBots.map((b) => [b.id, new Set((b.rooms ?? []).map((r) => r.id))]),
+  );
+  for (const spec of catalog.rooms) {
+    const cached = state.rooms?.[spec.key];
+    let live = cached?.id ? liveRoomById.get(cached.id) : undefined;
+    if (!live) {
+      if (cached?.id) {
+        fixes.push(`room ${spec.key}: cached room ${cached.id} is not on the server (stale cache)`);
+      }
+      const matches = liveRooms.filter((r) => !claimedRoomIds.has(r.id) && r.name === spec.name);
+      if (matches.length === 1) {
+        live = matches[0];
+        claimedRoomIds.add(live.id);
+        fixes.push(`adopted existing room ${spec.key} (${live.id})`);
+      } else {
+        const created = await api('/api/rooms', {
+          method: 'POST',
+          token,
+          body: {
+            name: spec.name,
+            visibility: spec.visibility,
+            autoActPolicy: spec.flowId ? 'mention' : spec.autoActPolicy,
+            ...(typeof spec.autoExport === 'boolean' ? { autoExport: spec.autoExport } : {}),
+          },
+        });
+        if (created.status !== 201) {
+          throw new Error(`create room ${spec.key} failed: ${created.status} ${JSON.stringify(created.body)}`);
+        }
+        live = created.body.room;
+        claimedRoomIds.add(live.id);
+        fixes.push(`created room ${spec.key} (${live.id})`);
+      }
+      if (cached?.id && cached.id !== live.id) idMap[cached.id] = live.id;
+    }
+    idMap[spec.id] = live.id;
+    rooms[spec.key] = { catalogId: spec.id, id: live.id, name: spec.name };
+
+    for (const memberCatalogId of spec.members) {
+      const botId = idMap[memberCatalogId];
+      if (!botId) throw new Error(`room ${spec.key} member ${memberCatalogId} was not created`);
+      if (memberRoomIdsByBot.get(botId)?.has(live.id)) continue;
+      const invited = await api(`/api/rooms/${live.id}/bots`, {
+        method: 'POST',
+        token,
+        body: { botId },
+      });
+      if (invited.status !== 200 && invited.status !== 201) {
+        throw new Error(
+          `invite ${memberCatalogId} to ${spec.key} failed: ${invited.status} ${JSON.stringify(invited.body)}`,
+        );
+      }
+      fixes.push(`invited ${memberCatalogId} into ${spec.key}`);
+    }
+
+    // Flow assignment is reconciled (it breaks when flows/bots are
+    // recreated); policy and autoExport on an existing room are the
+    // owner's settings and are left alone.
+    const wantedFlowId = spec.flowId ? idMap[spec.flowId] : null;
+    const patch = {};
+    if ((live.flowId ?? null) !== wantedFlowId) {
+      patch.flowId = wantedFlowId;
+      if (wantedFlowId) patch.autoActPolicy = 'mention';
+    }
+    if (Object.keys(patch).length) {
+      const patched = await api(`/api/rooms/${live.id}`, {
+        method: 'PATCH',
+        token,
+        body: patch,
+      });
+      if (patched.status !== 200) {
+        throw new Error(`patch room ${spec.key} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
+      }
+      fixes.push(`patched room ${spec.key} (${Object.keys(patch).join(', ')})`);
+    }
+  }
+
+  mkdirSync(path.dirname(statePath), { recursive: true });
+  writeFileSync(
+    statePath,
+    JSON.stringify(
+      {
+        url: base,
+        username,
+        bots,
+        rooms,
+        flows,
+        readerId: bots.meetingReader?.id ?? null,
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  if (fixes.length) {
+    for (const fix of fixes) console.log(`provision: ${fix}`);
+  } else {
+    console.log('provision: desk already matches the server; nothing to fix');
+  }
+  console.log(
+    `provisioned ${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows`,
+  );
+  console.log(`wrote ${statePath}`);
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`provision failed: ${message}`);

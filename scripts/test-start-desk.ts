@@ -19,12 +19,13 @@ const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), '
 const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch.curatao, ...launch.watcher, ...launch.exportao];
 const startSrc = readFileSync(startDesk, 'utf8');
 const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf8');
-assert.match(provisionSrc, /CHATAO_DESK_SYNC/);
+assert.match(provisionSrc, /source of truth/);
+assert.match(provisionSrc, /\/api\/bots\/\$\{botId\}\/tokens/);
 assert.doesNotMatch(provisionSrc, /exportao-\*|leftover/);
 assert.deepEqual(launch.exportao, ['exportao']);
 assert.equal(launch.roomForBot.exportao, undefined);
 assert.match(startSrc, /health check/);
-assert.match(startSrc, /reuse desk-state\.json/);
+assert.match(startSrc, /reconcile desk-state\.json against server/);
 assert.doesNotMatch(startSrc, /started bot/);
 assert.match(startSrc, /READY —/);
 assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
@@ -69,6 +70,16 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 async function startMockApi() {
   let nextId = 1;
+  // Stateful store so provision reconcile can be exercised: normal
+  // restart (ids live), DB rebuilt (store reset, cache stale), and
+  // cache deleted (store live, no desk-state.json).
+  const store = {
+    bots: [] as Array<Record<string, unknown> & { id: string; rooms: Array<{ id: string; name: string }> }>,
+    rooms: [] as Array<Record<string, unknown> & { id: string }>,
+    flows: [] as Array<Record<string, unknown> & { id: string }>,
+    createdBots: 0,
+    mintedTokens: 0,
+  };
   const server = createServer(async (req, res) => {
     const url = req.url ?? '';
     if (req.method === 'GET' && url === '/api/health') return json(res, 200, { ok: true });
@@ -81,17 +92,69 @@ async function startMockApi() {
         ? json(res, 200, { sessionToken: 'session-secret-token' })
         : json(res, 401, { error: 'bad credentials' });
     }
+    if (req.method === 'GET' && url === '/api/bots') return json(res, 200, { bots: store.bots });
+    if (req.method === 'GET' && url === '/api/rooms') return json(res, 200, { rooms: store.rooms });
+    if (req.method === 'GET' && url === '/api/flows') return json(res, 200, { flows: store.flows });
     if (req.method === 'POST' && url === '/api/bots') {
       const id = `bot_${nextId++}`;
+      store.createdBots += 1;
+      store.bots.push({
+        id,
+        name: body.name,
+        description: body.description,
+        capabilities: body.capabilities,
+        rooms: [],
+      });
       return json(res, 201, { bot: { id }, token: `bot-secret-token-${id}` });
     }
-    if (req.method === 'PATCH' && url.startsWith('/api/bots/')) return json(res, 200, { ok: true });
-    if (req.method === 'POST' && url === '/api/flows') return json(res, 201, { flow: { id: `flow_${nextId++}` } });
-    if (req.method === 'POST' && url === '/api/rooms') {
-      return json(res, 201, { room: { id: `room_${nextId++}`, autoActPolicy: body.autoActPolicy ?? 'mention' } });
+    const mint = url.match(/^\/api\/bots\/([^/]+)\/tokens$/);
+    if (req.method === 'POST' && mint) {
+      if (!store.bots.some((b) => b.id === mint[1])) return json(res, 404, { error: 'not_found' });
+      store.mintedTokens += 1;
+      return json(res, 201, { token: `bot-secret-token-minted-${mint[1]}-${store.mintedTokens}` });
     }
-    if (req.method === 'POST' && /\/api\/rooms\/[^/]+\/bots$/.test(url)) return json(res, 200, { ok: true });
-    if (req.method === 'PATCH' && url.startsWith('/api/rooms/')) return json(res, 200, { ok: true });
+    if (req.method === 'PATCH' && url.startsWith('/api/bots/')) {
+      const bot = store.bots.find((b) => b.id === url.slice('/api/bots/'.length));
+      if (bot && typeof body.description === 'string') bot.description = body.description;
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url === '/api/flows') {
+      const flow = { id: `flow_${nextId++}`, name: body.name, graph: body.graph };
+      store.flows.push(flow);
+      return json(res, 201, { flow });
+    }
+    if (req.method === 'PATCH' && url.startsWith('/api/flows/')) {
+      const flow = store.flows.find((f) => f.id === url.slice('/api/flows/'.length));
+      if (flow && body.graph) flow.graph = body.graph;
+      return json(res, 200, { flow });
+    }
+    if (req.method === 'POST' && url === '/api/rooms') {
+      const room = {
+        id: `room_${nextId++}`,
+        name: body.name,
+        visibility: body.visibility ?? 'public',
+        autoActPolicy: body.autoActPolicy ?? 'mention',
+        autoExport: body.autoExport ?? false,
+        flowId: null as string | null,
+      };
+      store.rooms.push(room);
+      return json(res, 201, { room });
+    }
+    const invite = url.match(/^\/api\/rooms\/([^/]+)\/bots$/);
+    if (req.method === 'POST' && invite) {
+      const room = store.rooms.find((r) => r.id === invite[1]);
+      const bot = store.bots.find((b) => b.id === body.botId);
+      if (!room || !bot) return json(res, 404, { error: 'not_found' });
+      if (!bot.rooms.some((r) => r.id === room.id)) {
+        bot.rooms.push({ id: room.id, name: String(room.name) });
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'PATCH' && url.startsWith('/api/rooms/')) {
+      const room = store.rooms.find((r) => r.id === url.slice('/api/rooms/'.length));
+      if (room) Object.assign(room, body);
+      return json(res, 200, { room });
+    }
     json(res, 404, { error: url });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -99,6 +162,12 @@ async function startMockApi() {
   if (!addr || typeof addr === 'string') throw new Error('mock api has no port');
   return {
     url: `http://127.0.0.1:${addr.port}`,
+    store,
+    resetDb() {
+      store.bots = [];
+      store.rooms = [];
+      store.flows = [];
+    },
     close: () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
   };
 }
@@ -256,8 +325,8 @@ async function main() {
     const reuse = spawn('bash', [startDesk], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const reuseOut = await waitReady(reuse);
     reuse.kill('SIGTERM');
-    assert.match(reuseOut, /reuse desk-state\.json/);
-    assert.match(reuseOut, /provision: synced desk-state\.json/);
+    assert.match(reuseOut, /reconcile desk-state\.json against server/);
+    assert.match(reuseOut, /provision: desk already matches the server; nothing to fix/);
     assert.doesNotMatch(reuseOut, /started bot /);
     const reuseStartupLines = reuseOut.split('\n').filter((line) =>
       /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
@@ -348,12 +417,83 @@ async function main() {
     const overrideOut = await waitReady(override);
     override.kill('SIGTERM');
     assert.match(overrideOut, /loaded /);
-    assert.match(overrideOut, /reuse desk-state\.json/);
-    assert.match(overrideOut, /provision: synced desk-state\.json/);
+    assert.match(overrideOut, /reconcile desk-state\.json against server/);
+    assert.match(overrideOut, /provision: desk already matches the server; nothing to fix/);
     const overrideDump = readFileSync(envDump, 'utf8');
     assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
     assert.match(overrideDump, /^ANTHROPIC_MODEL=from-shell$/m);
     assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=from-file$/m);
+    // Reconcile scenarios, provision only (no bot launch).
+    // Async spawn: spawnSync would block this process's event loop
+    // and the mock API could never answer provision's requests.
+    const provisionOnly = (extraEnv: Record<string, string> = {}) =>
+      new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+        const child = spawn('node', [path.join(desk, 'scripts/provision.mjs')], {
+          env: {
+            ...process.env,
+            CHATAO_URL: mock.url,
+            CHATAO_DESK_STATE: statePath,
+            CHATAO_USERNAME: 'admin',
+            CHATAO_PASSWORD: '1234',
+            ...extraEnv,
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+        child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+        child.on('error', reject);
+        child.on('exit', (status) => resolve({ status, stdout, stderr }));
+      });
+    const catalogBotCount = mock.store.bots.length;
+    assert.ok(catalogBotCount > 0);
+
+    // DB rebuilt: server empty, desk-state.json stale. Everything is
+    // recreated and the cache rewritten with the new ids.
+    const staleState = JSON.parse(readFileSync(statePath, 'utf8')) as {
+      bots: Record<string, { id: string }>;
+    };
+    mock.resetDb();
+    const rebuilt = await provisionOnly();
+    assert.equal(rebuilt.status, 0, rebuilt.stderr);
+    assert.match(rebuilt.stdout, /is not on the server \(stale cache\)/);
+    assert.match(rebuilt.stdout, /created bot /);
+    assert.equal(mock.store.bots.length, catalogBotCount);
+    const rebuiltState = JSON.parse(readFileSync(statePath, 'utf8')) as {
+      bots: Record<string, { id: string; token: string }>;
+    };
+    for (const [key, entry] of Object.entries(rebuiltState.bots)) {
+      assert.notEqual(entry.id, staleState.bots[key]?.id, `${key} got a fresh id`);
+      assert.ok(entry.token, `${key} has a token`);
+      assert.ok(mock.store.bots.some((b) => b.id === entry.id), `${key} id is live`);
+    }
+    assert.equal(rebuilt.stdout.includes('bot-secret-token-'), false);
+
+    // Cache deleted, server intact: bots/rooms/flows are adopted by
+    // name+duty / name, fresh tokens minted, nothing duplicated.
+    const createdBefore = mock.store.createdBots;
+    const mintedBefore = mock.store.mintedTokens;
+    writeFileSync(statePath, '{}\n');
+    const adopted = await provisionOnly();
+    assert.equal(adopted.status, 0, adopted.stderr);
+    assert.match(adopted.stdout, /adopted existing bot /);
+    assert.equal(mock.store.createdBots, createdBefore, 'no duplicate bots');
+    assert.equal(mock.store.bots.length, catalogBotCount);
+    assert.ok(mock.store.mintedTokens > mintedBefore, 'tokens minted for adopted bots');
+    const adoptedState = JSON.parse(readFileSync(statePath, 'utf8')) as {
+      bots: Record<string, { id: string; token: string }>;
+    };
+    for (const [key, entry] of Object.entries(adoptedState.bots)) {
+      assert.equal(entry.id, rebuiltState.bots[key]?.id, `${key} adopted its live id`);
+      assert.ok(entry.token, `${key} has a minted token`);
+    }
+
+    // Normal restart after that: idempotent, nothing to fix.
+    const again = await provisionOnly();
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stdout, /desk already matches the server; nothing to fix/);
+    assert.equal(mock.store.createdBots, createdBefore);
   } finally {
     await mock.close();
   }
