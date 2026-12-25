@@ -465,10 +465,14 @@ try {
     }
 
     // Flow assignment is reconciled (it breaks when flows/bots are
-    // recreated); policy and autoExport on an existing room are the
-    // owner's settings and are left alone.
+    // recreated), and visibility follows the catalog; policy and
+    // autoExport on an existing room are the owner's settings and
+    // are left alone.
     const wantedFlowId = spec.flowId ? idMap[spec.flowId] : null;
     const patch = {};
+    if (spec.visibility && live.visibility !== spec.visibility) {
+      patch.visibility = spec.visibility;
+    }
     if ((live.flowId ?? null) !== wantedFlowId) {
       patch.flowId = wantedFlowId;
       if (wantedFlowId) patch.autoActPolicy = 'mention';

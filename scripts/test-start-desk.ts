@@ -17,7 +17,8 @@ const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), '
   roomForBot: Record<string, string>;
 };
 const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch.curatao, ...launch.watcher, ...launch.exportao];
-const startSrc = readFileSync(startDesk, 'utf8');
+// start-desk.sh is a tiny executable shim; the logic lives in the impl.
+const startSrc = readFileSync(path.join(desk, 'scripts/start-desk-impl.sh'), 'utf8');
 const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf8');
 assert.match(provisionSrc, /source of truth/);
 assert.match(provisionSrc, /\/api\/bots\/\$\{botId\}\/tokens/);
@@ -488,6 +489,17 @@ async function main() {
       assert.equal(entry.id, rebuiltState.bots[key]?.id, `${key} adopted its live id`);
       assert.ok(entry.token, `${key} has a minted token`);
     }
+
+    // Visibility drift: catalog says Robotao is private; a live room
+    // flipped public is patched back on the next provision.
+    const robotao = mock.store.rooms.find((r) => r.name === 'Robotao');
+    assert.ok(robotao, 'Robotao room exists');
+    assert.equal(robotao.visibility, 'private', 'Robotao created private from catalog');
+    robotao.visibility = 'public';
+    const visFixed = await provisionOnly();
+    assert.equal(visFixed.status, 0, visFixed.stderr);
+    assert.match(visFixed.stdout, /patched room robotao \(visibility\)/);
+    assert.equal(robotao.visibility, 'private', 'visibility reconciled to catalog');
 
     // Normal restart after that: idempotent, nothing to fix.
     const again = await provisionOnly();

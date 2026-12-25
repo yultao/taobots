@@ -3,7 +3,7 @@
   "key": "robotao",
   "id": "room_seed_robotao",
   "name": "Robotao",
-  "visibility": "public",
+  "visibility": "private",
   "autoActPolicy": "decide",
   "members": [
     "bot_seed_baotao",
