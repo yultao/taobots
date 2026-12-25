@@ -4,3 +4,4 @@ desk-state.json
 .env.*
 !.env.example
 !**/.env.example
+package-lock.json
