@@ -49,7 +49,8 @@ const username =
   'admin';
 const password =
   process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD || '1234';
-const displayName = process.env.CHATAO_DISPLAY_NAME?.trim() || username;
+const displayName =
+  process.env.CHATAO_DISPLAY_NAME?.trim() || (username === 'admin' ? 'Admin' : username);
 const reprovision = process.env.CHATAO_DESK_REPROVISION === '1';
 
 if (username.length < 2 || password.length < 4) {
