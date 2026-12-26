@@ -4,7 +4,7 @@
   "id": "room_seed_salon",
   "name": "Salon",
   "visibility": "public",
-  "autoActPolicy": "mention",
+  "autoActPolicy": "decide",
   "members": [
     "bot_seed_moderator",
     "bot_seed_advocate",
