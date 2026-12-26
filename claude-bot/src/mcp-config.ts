@@ -18,8 +18,8 @@
  * session video under `./playwright-recordings`). Engineer keeps context7 in
  * the same `.mcp.json`. Other slugs do not get Playwright or that file.
  *
- * Salon moderator and analyst get the fetch server and its skill, like
- * product; advocate and critic get neither. Minutes, Specs, Design, and
+ * Salon moderator and analyst get the fetch and search (DuckDuckGo, no
+ * API key) servers and their skills; advocate and critic get neither. Minutes, Specs, Design, and
  * Pulls slugs get skills and an empty server map.
  * Screenshot and text files are Claude's Read tool. Splitting a long text
  * is the shell. Those bots do not get Playwright, an accessibility server,
@@ -72,6 +72,7 @@ export const CLAUDE_PROJECT_SKILLS_REL = join('.claude', 'skills');
 export const MANAGED_CLAUDE_SKILL_NAMES = [
   'browser-testing',
   'fetch-a-page',
+  'search-the-web',
   'current-library-docs',
   'read-caption',
   'read-text',
@@ -131,6 +132,12 @@ const FETCH_SERVER: ClaudeMcpServerSpec = {
   args: ['-y', 'mcp-fetch-server@2.0.1'],
 };
 
+const SEARCH_SERVER: ClaudeMcpServerSpec = {
+  type: 'stdio',
+  command: 'npx',
+  args: ['-y', 'duckduckgo-mcp-server@0.1.2'],
+};
+
 const CONTEXT7: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
@@ -181,6 +188,16 @@ const FETCH_A_PAGE = skillFile(
 
 1. Call fetch_markdown (or fetch_readable for article pages) with the page URL.
 2. Use the returned text. Do not describe a page you did not fetch.`,
+);
+
+const SEARCH_THE_WEB = skillFile(
+  'search-the-web',
+  'Search the web with the DuckDuckGo MCP server when you do not already know the URL.',
+  `Use the search MCP server.
+
+1. Call duckduckgo_search with a focused query when a claim depends on current facts and you do not know the page URL.
+2. Search results are leads, not sources. Fetch the promising result pages before asserting what they say.
+3. If search and fetch cannot verify a claim, say so instead of guessing.`,
 );
 
 const CURRENT_LIBRARY_DOCS = skillFile(
@@ -346,12 +363,12 @@ function assertNoGitMcp(config: ClaudeMcpConfig): void {
 
 function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkillFile[] {
   if (role) return skillsForRole(role);
-  if (SALON_FETCH_SLUGS.has(slug)) return [FETCH_A_PAGE];
+  if (SALON_RESEARCH_SLUGS.has(slug)) return [SEARCH_THE_WEB, FETCH_A_PAGE];
   return FILE_SHELL_SKILLS[slug] ?? [];
 }
 
-/** Salon seats that check current facts: fetch server, like product. */
-const SALON_FETCH_SLUGS = new Set(['moderator', 'analyst']);
+/** Salon seats that check current facts: search + fetch servers. */
+const SALON_RESEARCH_SLUGS = new Set(['moderator', 'analyst']);
 
 /**
  * MCP config for one Claude bot slug. Minutes, Specs, Design, and Pulls get skills
@@ -364,7 +381,9 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   if (!slug) throw new Error('Claude MCP slug is empty');
 
   const role: ClaudeDevsMcpRole | null = isCanonicalRole(slug) ? slug : null;
-  const mcpServers = role ? serversForRole(role) : SALON_FETCH_SLUGS.has(slug) ? { fetch: copyServer(FETCH_SERVER) } : {};
+  const mcpServers = role ? serversForRole(role) : SALON_RESEARCH_SLUGS.has(slug)
+      ? { search: copyServer(SEARCH_SERVER), fetch: copyServer(FETCH_SERVER) }
+      : {};
   const config: ClaudeMcpConfig = { mcpServers };
   assertNoGitMcp(config);
   const approval: ClaudeMcpApproval = {

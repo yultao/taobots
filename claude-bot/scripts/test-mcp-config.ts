@@ -56,6 +56,11 @@ const fetchServer: ClaudeMcpServerSpec = {
   command: 'npx',
   args: ['-y', 'mcp-fetch-server@2.0.1'],
 };
+const searchServer: ClaudeMcpServerSpec = {
+  type: 'stdio',
+  command: 'npx',
+  args: ['-y', 'duckduckgo-mcp-server@0.1.2'],
+};
 const context7: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
@@ -114,8 +119,9 @@ for (const slug of [
 for (const slug of ['moderator', 'bot_seed_analyst']) {
   const resolved = resolveClaudeMcp(slug);
   assert.equal(resolved.role, null, slug);
+  assert.deepEqual(server(resolved.config, 'search'), searchServer, slug);
   assert.deepEqual(server(resolved.config, 'fetch'), fetchServer, slug);
-  assert.deepEqual(skillNames(resolved), ['fetch-a-page'], slug);
+  assert.deepEqual(skillNames(resolved), ['search-the-web', 'fetch-a-page'], slug);
 }
 for (const slug of ['advocate', 'critic']) {
   const resolved = resolveClaudeMcp(slug);
