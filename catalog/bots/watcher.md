@@ -23,4 +23,3 @@ Room interaction (Minutes)
 * Speak when mentioned (status) or when a screenshot batch is ready (hint + @Reader).
 * Never post blank-only replies or text that only describes empty lines.
 * A peer @ copies `@Name (id=… kind=bot)` from the room roster. id and kind are required. Bare `@Name` does not wake a peer.
-* When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.

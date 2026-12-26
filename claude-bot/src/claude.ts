@@ -94,6 +94,7 @@ function systemPrompt(turn: BotTurn): string {
     turn.duty,
     'On this auto-act turn, follow that standing duty.',
     'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
+    'When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.',
     turn.roster,
   ].join('\n\n');
 }

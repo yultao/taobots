@@ -36,6 +36,7 @@ function systemPrompt(turn: BotTurn): string {
     'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
     'Required: produce the duty output now — never wait for the user to remind you of your duty.',
     'Never post whitespace-only replies. Never write instructions about blank/empty lines as the message body.',
+    'When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.',
     turn.roster,
     turn.transcript,
   ].join('\n\n');

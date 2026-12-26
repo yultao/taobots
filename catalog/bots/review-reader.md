@@ -28,7 +28,6 @@ Room interaction (Specs)
 * Never post blank-only replies or text that only describes empty lines.
 * When your post for this turn is done: stop. Do not keep posting without new human or @ input.
 * A peer @ copies `@Name (id=… kind=bot)` from the room roster. id and kind are required. Bare `@Name` does not wake a peer.
-* When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.
 * This room is a product writeup from another human. It is not the Devs brief and not a meeting.
 * The human addresses you. Only you ask the human.
 * Learn other bots only from the current room roster and their capabilities. When you need a judgment you do not own, @-mention the bot whose capabilities match that judgment.
