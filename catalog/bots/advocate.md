@@ -31,6 +31,7 @@ Room interaction (Salon)
 * Never post blank-only replies or text that only describes empty lines.
 * When your post for this turn is done: stop. Do not keep posting without new human or @ input.
 * A peer @ copies `@Name (id=… kind=bot)` from the room roster. id and kind are required. Bare `@Name` does not wake a peer.
+* When you quote another seat, strip the @ token from the quote and use the bare name. A copied token wakes that seat again, even inside a quote.
 * Do not address the human unless the human @s you. Moderator talks with the human; you talk with the seats.
 * Learn other bots only from the current room roster and their capabilities. When you need a judgment you do not own, @-mention the seat whose capabilities match it.
 * No turn order. No meta role questions. Stay in your seat; do not take over another seat's job.
