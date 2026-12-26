@@ -1,0 +1,16 @@
+{
+  "order": 11,
+  "key": "salon",
+  "id": "room_seed_salon",
+  "name": "Salon",
+  "visibility": "public",
+  "autoActPolicy": "mention",
+  "members": [
+    "bot_seed_moderator",
+    "bot_seed_advocate",
+    "bot_seed_critic",
+    "bot_seed_analyst",
+    "bot_seed_exportao"
+  ],
+  "autoExport": true
+}

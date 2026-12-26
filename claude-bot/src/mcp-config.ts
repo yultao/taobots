@@ -18,7 +18,9 @@
  * session video under `./playwright-recordings`). Engineer keeps context7 in
  * the same `.mcp.json`. Other slugs do not get Playwright or that file.
  *
- * Minutes, Specs, Design, and Pulls slugs get skills and an empty server map.
+ * Salon moderator and analyst get the fetch server and its skill, like
+ * product; advocate and critic get neither. Minutes, Specs, Design, and
+ * Pulls slugs get skills and an empty server map.
  * Screenshot and text files are Claude's Read tool. Splitting a long text
  * is the shell. Those bots do not get Playwright, an accessibility server,
  * or git MCP. `meeting_reader`, `review_reader`, `design_reader`, and
@@ -344,8 +346,12 @@ function assertNoGitMcp(config: ClaudeMcpConfig): void {
 
 function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkillFile[] {
   if (role) return skillsForRole(role);
+  if (SALON_FETCH_SLUGS.has(slug)) return [FETCH_A_PAGE];
   return FILE_SHELL_SKILLS[slug] ?? [];
 }
+
+/** Salon seats that check current facts: fetch server, like product. */
+const SALON_FETCH_SLUGS = new Set(['moderator', 'analyst']);
 
 /**
  * MCP config for one Claude bot slug. Minutes, Specs, Design, and Pulls get skills
@@ -358,7 +364,7 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   if (!slug) throw new Error('Claude MCP slug is empty');
 
   const role: ClaudeDevsMcpRole | null = isCanonicalRole(slug) ? slug : null;
-  const mcpServers = role ? serversForRole(role) : {};
+  const mcpServers = role ? serversForRole(role) : SALON_FETCH_SLUGS.has(slug) ? { fetch: copyServer(FETCH_SERVER) } : {};
   const config: ClaudeMcpConfig = { mcpServers };
   assertNoGitMcp(config);
   const approval: ClaudeMcpApproval = {

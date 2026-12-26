@@ -36,7 +36,11 @@
     "designCommenter",
     "pullsReader",
     "pullsQuestioner",
-    "pullsCommenter"
+    "pullsCommenter",
+    "moderator",
+    "advocate",
+    "critic",
+    "analyst"
   ],
   "curatao": ["curatao"],
   "watcher": ["watcher"],
@@ -59,6 +63,10 @@
     "pullsReader": "pulls_reader",
     "pullsQuestioner": "pulls_questioner",
     "pullsCommenter": "pulls_commenter",
+    "moderator": "moderator",
+    "advocate": "advocate",
+    "critic": "critic",
+    "analyst": "analyst",
     "curatao": "curatao",
     "watcher": "watcher"
   },
@@ -99,6 +107,10 @@
     "designCommenter": "design",
     "pullsReader": "pulls",
     "pullsQuestioner": "pulls",
-    "pullsCommenter": "pulls"
+    "pullsCommenter": "pulls",
+    "moderator": "salon",
+    "advocate": "salon",
+    "critic": "salon",
+    "analyst": "salon"
   }
 }

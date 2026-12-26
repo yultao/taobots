@@ -111,6 +111,18 @@ for (const slug of [
   assert.equal(formatClaudeMcpSummary(resolved), '(none) | skills: (none)', slug);
 }
 
+for (const slug of ['moderator', 'bot_seed_analyst']) {
+  const resolved = resolveClaudeMcp(slug);
+  assert.equal(resolved.role, null, slug);
+  assert.deepEqual(server(resolved.config, 'fetch'), fetchServer, slug);
+  assert.deepEqual(skillNames(resolved), ['fetch-a-page'], slug);
+}
+for (const slug of ['advocate', 'critic']) {
+  const resolved = resolveClaudeMcp(slug);
+  assert.deepEqual(resolved.config.mcpServers, {}, slug);
+  assert.deepEqual(resolved.skills, [], slug);
+}
+
 const architect = resolveClaudeMcp('architect');
 assert.equal(architect.role, 'architect');
 assert.deepEqual(server(architect.config, 'fetch'), fetchServer);
@@ -476,7 +488,7 @@ await assert.rejects(
 assert.equal(existsSync(path.join(homedir(), '.claude', 'skills', 'browser-testing', 'SKILL.md')), false);
 assert.equal(existsSync(path.join(homedir(), 'skills', 'browser-testing', 'SKILL.md')), false);
 
-const startDeskPath = fileURLToPath(new URL('../../scripts/start-desk.sh', import.meta.url));
+const startDeskPath = fileURLToPath(new URL('../../scripts/start-desk-impl.sh', import.meta.url));
 const startDesk = readFileSync(startDeskPath, 'utf8');
 assert.match(startDesk, /claude-bot\/scripts\/write-mcp-config\.ts/);
 assert.match(startDesk, /claude-bot\/src\/index\.ts/);
