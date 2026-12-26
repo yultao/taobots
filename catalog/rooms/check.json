@@ -7,7 +7,7 @@
   "autoActPolicy": "mention",
   "flowId": "flow_seed_check",
   "members": [
-    "bot_seed_worker",
+    "bot_seed_maker",
     "bot_seed_checker"
   ],
   "autoExport": true

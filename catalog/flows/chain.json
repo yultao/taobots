@@ -4,6 +4,10 @@
   "graph": {
     "nodes": [
       {
+        "id": "human",
+        "kind": "human"
+      },
+      {
         "id": "bot_seed_brief",
         "kind": "bot"
       },
@@ -22,6 +26,10 @@
     ],
     "edges": [
       {
+        "from": "human",
+        "to": "bot_seed_brief"
+      },
+      {
         "from": "bot_seed_brief",
         "to": "bot_seed_outline"
       },
@@ -32,6 +40,10 @@
       {
         "from": "bot_seed_compose",
         "to": "bot_seed_polish"
+      },
+      {
+        "from": "bot_seed_polish",
+        "to": "human"
       }
     ]
   }

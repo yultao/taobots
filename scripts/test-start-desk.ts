@@ -501,6 +501,30 @@ async function main() {
     assert.match(visFixed.stdout, /patched room robotao \(visibility\)/);
     assert.equal(robotao.visibility, 'private', 'visibility reconciled to catalog');
 
+    // Flow structure drift: catalog Chain starts and ends at the human
+    // node; a live graph missing it is patched back to catalog shape.
+    const chain = mock.store.flows.find((f) => f.name === 'Chain') as
+      | { graph: { nodes: Array<{ id: string; kind: string }>; edges: unknown[] } }
+      | undefined;
+    assert.ok(chain, 'Chain flow exists');
+    assert.ok(
+      chain.graph.nodes.some((n) => n.kind === 'human'),
+      'Chain created with human node',
+    );
+    chain.graph = {
+      nodes: chain.graph.nodes.filter((n) => n.kind !== 'human'),
+      edges: chain.graph.edges.filter(
+        (e) => (e as { from: string }).from !== 'human' && (e as { to: string }).to !== 'human',
+      ),
+    };
+    const chainFixed = await provisionOnly();
+    assert.equal(chainFixed.status, 0, chainFixed.stderr);
+    assert.match(chainFixed.stdout, /patched flow graph for Chain/);
+    assert.ok(
+      chain.graph.nodes.some((n) => n.kind === 'human'),
+      'Chain human node reconciled to catalog',
+    );
+
     // Normal restart after that: idempotent, nothing to fix.
     const again = await provisionOnly();
     assert.equal(again.status, 0, again.stderr);

@@ -191,6 +191,35 @@ function remapGraph(graph, idMap) {
   };
 }
 
+/** Graph structure without canvas positions, for catalog comparison. */
+function graphStructure(graph) {
+  const nodes = (graph?.nodes ?? [])
+    .map(({ position, ...node }) => node)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const edges = [...(graph?.edges ?? [])].sort((a, b) =>
+    `${a.from}->${a.to}:${a.condition ?? ''}`.localeCompare(
+      `${b.from}->${b.to}:${b.condition ?? ''}`,
+    ),
+  );
+  return JSON.stringify({ nodes, edges });
+}
+
+/** Catalog graph with live canvas positions carried over by node id. */
+function catalogGraphWithPositions(specGraph, liveGraph, idMap) {
+  const positions = new Map(
+    (liveGraph?.nodes ?? [])
+      .filter((node) => node.position)
+      .map((node) => [node.id, node.position]),
+  );
+  const graph = remapGraph(specGraph, idMap);
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) =>
+      positions.has(node.id) ? { ...node, position: positions.get(node.id) } : node,
+    ),
+  };
+}
+
 /**
  * Duty text with every bot id blanked out, for adoption matching.
  * A duty on the server names live ids; the catalog duty names
@@ -379,15 +408,16 @@ try {
     }
     idMap[spec.id] = live.id;
     flows[spec.name] = { catalogId: spec.id, id: live.id };
-    // Graph node ids must be the live bot ids (bots may have been
-    // recreated above even when the flow itself survived). Remap the
-    // live graph rather than replacing it with the catalog graph, so
-    // canvas positions and hand edits on the server survive.
+    // Catalog is the truth for graph structure: node ids must be the
+    // live bot ids, and structural catalog changes (e.g. human entry/
+    // exit nodes added to Chain) must reach a surviving flow. Canvas
+    // positions from the live graph carry over by node id; hand edits
+    // to structure on the server do not survive provision.
     let wantedGraph = remapGraph(live.graph ?? spec.graph, idMap);
-    const deadNode = (wantedGraph.nodes ?? []).some(
-      (node) => node.kind === 'bot' && !claimedBotIds.has(node.id),
-    );
-    if (deadNode) wantedGraph = remapGraph(spec.graph, idMap);
+    const catalogGraph = remapGraph(spec.graph, idMap);
+    if (graphStructure(wantedGraph) !== graphStructure(catalogGraph)) {
+      wantedGraph = catalogGraphWithPositions(spec.graph, wantedGraph, idMap);
+    }
     if (JSON.stringify(live.graph) !== JSON.stringify(wantedGraph)) {
       const patched = await api(`/api/flows/${live.id}`, {
         method: 'PATCH',
@@ -397,7 +427,7 @@ try {
       if (patched.status !== 200) {
         throw new Error(`patch flow ${spec.name} failed: ${patched.status} ${JSON.stringify(patched.body)}`);
       }
-      fixes.push(`patched flow graph ids for ${spec.name}`);
+      fixes.push(`patched flow graph for ${spec.name}`);
     }
   }
 

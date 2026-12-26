@@ -8,7 +8,7 @@
         "kind": "human"
       },
       {
-        "id": "bot_seed_worker",
+        "id": "bot_seed_maker",
         "kind": "bot"
       },
       {
@@ -35,10 +35,10 @@
     "edges": [
       {
         "from": "human",
-        "to": "bot_seed_worker"
+        "to": "bot_seed_maker"
       },
       {
-        "from": "bot_seed_worker",
+        "from": "bot_seed_maker",
         "to": "bot_seed_checker"
       },
       {
@@ -52,7 +52,7 @@
       },
       {
         "from": "sys_decision_check",
-        "to": "bot_seed_worker",
+        "to": "bot_seed_maker",
         "condition": "revise"
       },
       {

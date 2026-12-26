@@ -15,7 +15,7 @@
     "survey",
     "researcher",
     "reviewer",
-    "worker",
+    "maker",
     "checker"
   ],
   "baotao": ["baotao"],
@@ -78,7 +78,7 @@
     "survey": "collect",
     "researcher": "collect",
     "reviewer": "collect",
-    "worker": "check",
+    "maker": "check",
     "checker": "check",
     "baotao": "robotao",
     "curatao": "robotao",
