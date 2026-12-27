@@ -88,6 +88,9 @@ function parseBotFile(file) {
     catalogId: fields.id,
     name: fields.name,
     autoAct: fields.autoAct,
+    ...(typeof fields.model === 'string' && fields.model.trim()
+      ? { model: fields.model.trim() }
+      : {}),
     capabilities: fields.capabilities,
     description: match[2].replace(/\n+$/, ''),
   };
@@ -274,6 +277,9 @@ async function createBot(spec) {
       description: spec.description,
       capabilities: spec.capabilities,
       autoAct: spec.autoAct,
+      // Seed only: catalog model sets the DB value at creation;
+      // existing bots keep their DB model (UI-editable).
+      ...(spec.model ? { model: spec.model } : {}),
     },
   });
   if (created.status !== 201) {
@@ -348,6 +354,7 @@ try {
       name: spec.name,
       token: botToken,
       autoAct: spec.autoAct,
+      ...(spec.model ? { model: spec.model } : {}),
     };
     spec.live = live;
   }

@@ -28,6 +28,7 @@ assert.equal(unset.baseURL, DEFAULT_OPENAI_BASE_URL);
 assert.equal(unset.model, DEFAULT_OPENAI_MODEL);
 assert.equal(unset.apiKey, undefined);
 assert.equal(unset.forceMock, false);
+assert.equal(resolveOpenAiConfig({ OPENAI_MODEL: 'group', CHATAO_BOT_MODEL: 'bot' }).model, 'bot');
 
 assert.deepEqual(modeOf({}), { mode: 'live', model: DEFAULT_OPENAI_MODEL });
 assert.deepEqual(modeOf({ OPENAI_API_KEY: '' }), {

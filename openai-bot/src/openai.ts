@@ -12,8 +12,8 @@ export const duty = '';
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
-function streamer() {
-  return createOpenAiStreamer();
+function streamer(model?: string) {
+  return createOpenAiStreamer(process.env, model);
 }
 
 /** Runtime identity announced on register. Secrets and local paths stay out. */
@@ -44,7 +44,7 @@ function systemPrompt(turn: BotTurn): string {
 
 /** When chatao asks this bot to act, call the OpenAI model and return the reply or stay silent. */
 export async function reply(turn: BotTurn): Promise<string> {
-  const { stream, mode, model } = streamer();
+  const { stream, mode, model } = streamer(turn.model);
   turn.progress({
     kind: 'thinking',
     text: mode === 'mock' ? 'Mock streaming…' : `Streaming (${model})…`,

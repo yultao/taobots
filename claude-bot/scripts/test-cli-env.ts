@@ -42,7 +42,10 @@ assert(defaults.ANTHROPIC_BASE_URL === DEFAULT_CLAUDE_OLLAMA_BASE_URL, 'default 
 assert(defaults.ANTHROPIC_AUTH_TOKEN === DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN, 'default auth token');
 assert(defaults.ANTHROPIC_API_KEY === '', 'default api key empty');
 assert(defaults.ANTHROPIC_MODEL === DEFAULT_CLAUDE_OLLAMA_MODEL, 'default model');
-assert(resolveClaudeModel(unset) === 'qwen3', 'resolve model defaults to qwen3');
+assert(resolveClaudeModel(unset) === undefined, 'unconfigured model resolves undefined, reported as default');
+assert(resolveClaudeModel(isolatedEnv(home, { ANTHROPIC_MODEL: 'group-model' })) === 'group-model', 'group model resolves');
+assert(resolveClaudeModel(isolatedEnv(home, { ANTHROPIC_MODEL: 'group-model', CHATAO_BOT_MODEL: 'bot-model' })) === 'bot-model', 'per-bot model wins over group');
+assert(buildClaudeChildEnv(isolatedEnv(home, { ANTHROPIC_MODEL: 'group-model', CHATAO_BOT_MODEL: 'bot-model' })).ANTHROPIC_MODEL === 'bot-model', 'child env carries per-bot model');
 
 const child = buildClaudeChildEnv(unset);
 assert(child.ANTHROPIC_BASE_URL === 'http://127.0.0.1:11434', 'child default base url');
@@ -106,7 +109,7 @@ assert(homeLog.includes('name=Product'), 'startup log names the bot');
 assert(!homeLog.includes('type='), 'startup log omits type');
 assert(!homeLog.includes('runtime='), 'startup log omits runtime');
 assert(homeLog.includes(`baseURL=${DEFAULT_CLAUDE_OLLAMA_BASE_URL}`), 'startup log uses default base url');
-assert(homeLog.includes(`model=${DEFAULT_CLAUDE_OLLAMA_MODEL}`), 'startup log uses default model');
+assert(homeLog.includes('model=default'), 'startup log reports default, not fake qwen3');
 assert(homeLog.includes('credential=ANTHROPIC_AUTH_TOKEN'), 'startup log names the credential in use');
 assert(!homeLog.includes(DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN), 'startup log does not print the auth token value');
 
@@ -154,4 +157,4 @@ assert(curataoLog.includes('name=Curatao'), 'curatao startup log names the bot')
 assert(!curataoLog.includes('type='), 'curatao startup log omits type');
 assert(curataoLog.includes('credential='), 'curatao startup log names credential state');
 
-console.log(JSON.stringify({ ok: true, checks: 49 }, null, 2));
+console.log(JSON.stringify({ ok: true, checks: 52 }, null, 2));

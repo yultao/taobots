@@ -141,6 +141,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   try {
     for await (const chunk of active.run({
       prompt,
+      ...(turn.model ? { model: turn.model } : {}),
       ...(priorSession ? { resumeSessionId: priorSession } : {}),
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;

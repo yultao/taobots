@@ -19,6 +19,8 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | `curatao-bot` | Mention-only archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
 | `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, and Minutes. Watches those rooms and writes segment Markdown into this bot's work directory. No model. |
 
+Per-bot model: the DB bot definition owns it — edit in the bot detail dialog (empty = default), applied next turn without restart. Optional `model: <name>` in `catalog/bots/*.md` frontmatter only seeds the DB value when provision creates the bot; existing bots are never overwritten. Precedence per turn: DB model > catalog seed env (`CHATAO_BOT_MODEL`) > group env (`ANTHROPIC_MODEL`/`OPENAI_MODEL`) > default (Claude: no `--model` flag, CLI default; bot registers `default`, never a guessed name).
+
 Public Chatao still provides the server, client, protocol, and SDK. `CHATAO_ROOT` defaults to `../chatao`. Protocol and SDK still resolve from `file:../chatao/packages/*` until those packages are published. Build those packages from current chatao main, which includes `startBot`. The desk launches `claude-bot` and `openai-bot` from this repo.
 
 Keep `chatao` and `taobots` as sibling checkouts:

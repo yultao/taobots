@@ -23,8 +23,10 @@
  *                                   (default empty with the local Ollama defaults)
  *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI already reads
  *                                   (default ollama with the local Ollama defaults)
- *   ANTHROPIC_MODEL               — model name the Claude CLI already reads
- *                                   (default qwen3 with the local Ollama defaults)
+ *   ANTHROPIC_MODEL               — group model name the Claude CLI reads
+ *   CHATAO_BOT_MODEL              — per-bot model from the catalog definition;
+ *                                   wins over ANTHROPIC_MODEL, passed as
+ *                                   `--model`. Unset: no flag, CLI default.
  *   A written value overrides the matching default. A stored Claude Code
  *   login keeps those names unset so the login is used.
  *
@@ -77,6 +79,8 @@ export type ClaudeDelta = {
 
 export type ClaudeTurnInput = {
   prompt: string;
+  /** DB-configured model for this bot; wins over catalog/env model. */
+  model?: string;
   /** Prior Claude `session_id` from JSON / stream-json (maps to `-r`). */
   resumeSessionId?: string;
 };
@@ -86,8 +90,8 @@ export type ClaudeRunner = {
   stream: boolean;
   bin: string;
   workdir: string;
-  /** Model name from ANTHROPIC_MODEL, or qwen3 when home defaults apply. */
-  model?: string;
+  /** Configured model (per-bot or group), or 'default' when none is set. */
+  model: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
 
@@ -202,12 +206,23 @@ export function applyClaudeHomeDefaults(
   return child;
 }
 
-/** Model name the Claude CLI already reads from ANTHROPIC_MODEL. */
+/** Per-bot model from the catalog definition, via start-desk env. */
+export function resolvePerBotClaudeModel(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  return env.CHATAO_BOT_MODEL?.trim() || undefined;
+}
+
+/**
+ * Configured model only: per-bot catalog model wins over the group
+ * ANTHROPIC_MODEL. Home Ollama defaults are not a configuration, so
+ * an unconfigured bot resolves to undefined and reports 'default'
+ * instead of a fake qwen3.
+ */
 export function resolveClaudeModel(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const model = applyClaudeHomeDefaults(env).ANTHROPIC_MODEL?.trim();
-  return model || undefined;
+  return resolvePerBotClaudeModel(env) || env.ANTHROPIC_MODEL?.trim() || undefined;
 }
 
 function credentialFlag(value: string | undefined): 'set' | 'unset' {
@@ -253,12 +268,11 @@ export function formatClaudeStartupLog(opts: {
   if (storedLogin) {
     parts.push('stored login');
     const writtenBase = env.ANTHROPIC_BASE_URL?.trim();
-    const writtenModel = env.ANTHROPIC_MODEL?.trim();
     if (writtenBase) parts.push(`baseURL=${writtenBase}`);
-    if (writtenModel) parts.push(`model=${writtenModel}`);
+    parts.push(`model=${resolveClaudeModel(env) ?? 'default'}`);
   } else {
     parts.push(`baseURL=${effective.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
-    parts.push(`model=${effective.ANTHROPIC_MODEL?.trim() || '(unset)'}`);
+    parts.push(`model=${resolveClaudeModel(env) ?? 'default'}`);
   }
   parts.push(`credential=${credential}`);
   return parts.join(' ');
@@ -272,7 +286,10 @@ export function formatClaudeStartupLog(opts: {
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  return applyClaudeHomeDefaults({ ...process.env, ...env });
+  const merged = { ...process.env, ...env };
+  const perBot = resolvePerBotClaudeModel(merged);
+  if (perBot) merged.ANTHROPIC_MODEL = perBot;
+  return applyClaudeHomeDefaults(merged);
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
@@ -1105,7 +1122,8 @@ export function createClaudeRunner(
   const verbose = preferClaudeVerbose(env, outputFormat);
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
-  const model = resolveClaudeModel(env);
+  const perBotModel = resolvePerBotClaudeModel(env);
+  const model = resolveClaudeModel(env) ?? 'default';
   const mock = forceMock(env) || !isClaudeCliAvailable(bin);
 
   if (mock) {
@@ -1114,7 +1132,7 @@ export function createClaudeRunner(
       stream,
       bin,
       workdir,
-      ...(model ? { model } : {}),
+      model,
       run(input) {
         return enqueueStreamForWorkdir(workdir, () => mockClaudeStream(input));
       },
@@ -1126,7 +1144,7 @@ export function createClaudeRunner(
     stream,
     bin,
     workdir,
-    ...(model ? { model } : {}),
+    model,
     run(input) {
       const args = buildClaudeArgs(input, {
         outputFormat,
@@ -1134,6 +1152,9 @@ export function createClaudeRunner(
         dangerouslySkipPermissions,
         verbose,
         includePartialMessages: stream,
+        ...((input.model?.trim() || perBotModel)
+          ? { model: input.model?.trim() || perBotModel }
+          : {}),
       });
       const childEnv = buildClaudeChildEnv(env);
 

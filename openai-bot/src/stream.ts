@@ -4,7 +4,8 @@
  * Env:
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
  *   OPENAI_API_KEY   — API key for that base URL (optional for local Ollama)
- *   OPENAI_MODEL     — model name
+ *   OPENAI_MODEL     — group model name
+ *   CHATAO_BOT_MODEL — per-bot model from the catalog; wins over OPENAI_MODEL
  *   OPENAI_MOCK=1    — force mock stream (offline)
  */
 import OpenAI from 'openai';
@@ -35,7 +36,7 @@ export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   forceMock: boolean;
 } {
   const baseURL = env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL;
-  const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+  const model = env.CHATAO_BOT_MODEL?.trim() || env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
   const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
 
@@ -98,8 +99,11 @@ export async function* mockCompletionStream(input: {
 
 export function createOpenAiStreamer(
   env: NodeJS.ProcessEnv = process.env,
+  /** DB-configured model for this bot; wins over catalog/group env. */
+  modelOverride?: string,
 ): { stream: CompletionStreamer; mode: 'live' | 'mock'; model: string } {
   const cfg = resolveOpenAiConfig(env);
+  if (modelOverride?.trim()) cfg.model = modelOverride.trim();
   if (cfg.forceMock) {
     return {
       mode: 'mock',

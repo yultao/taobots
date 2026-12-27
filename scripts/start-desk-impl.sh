@@ -177,13 +177,13 @@ READER_ID="$(
 
 log "starting desk bots from $STATE"
 
-while IFS=$'\t' read -r kind token room slug key name; do
+while IFS=$'\t' read -r kind token room slug key name model; do
   workdir="$TAOBOT_HOME/taobot_${slug}"
   case "$kind" in
     openai)
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
         npm start -w @taobots/openai-bot
       ;;
@@ -191,7 +191,7 @@ while IFS=$'\t' read -r kind token room slug key name; do
       start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
         OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
@@ -202,7 +202,7 @@ while IFS=$'\t' read -r kind token room slug key name; do
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
@@ -212,7 +212,7 @@ while IFS=$'\t' read -r kind token room slug key name; do
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
@@ -243,10 +243,20 @@ while IFS=$'\t' read -r kind token room slug key name; do
   STARTED=$((STARTED + 1))
 done < <(
   STATE="$STATE" DESK="$DESK" node --input-type=module -e '
-    import { readFileSync } from "node:fs";
+    import { readFileSync, readdirSync } from "node:fs";
     import path from "node:path";
     const state = JSON.parse(readFileSync(process.env.STATE, "utf8"));
     const launch = JSON.parse(readFileSync(path.join(process.env.DESK, "scripts/launch.json"), "utf8"));
+    const catalogModels = {};
+    for (const file of readdirSync(path.join(process.env.DESK, "catalog/bots"))) {
+      if (!file.endsWith(".md")) continue;
+      const raw = readFileSync(path.join(process.env.DESK, "catalog/bots", file), "utf8");
+      const front = raw.match(/^---\n([\s\S]*?)\n---/);
+      if (!front) continue;
+      const key = front[1].match(/^key:\s*(.+)$/m)?.[1]?.trim();
+      const model = front[1].match(/^model:\s*(.+)$/m)?.[1]?.trim().replace(/^"|"$/g, "");
+      if (key && model) catalogModels[key] = model;
+    }
     const kinds = ["openai", "baotao", "claude", "curatao", "watcher", "exportao"];
     for (const kind of kinds) {
       for (const key of launch[kind]) {
@@ -259,7 +269,7 @@ done < <(
         }
         const slug = launch.claudeSlug[key] || key;
         const name = bot.name || key;
-        process.stdout.write([kind, bot.token, roomId, slug, key, name].join("\t") + "\n");
+        process.stdout.write([kind, bot.token, roomId, slug, key, name, catalogModels[key] || ""].join("\t") + "\n");
       }
     }
   '
