@@ -4,7 +4,7 @@
   "id": "room_seed_devs",
   "name": "Devs",
   "visibility": "public",
-  "autoActPolicy": "mention",
+  "autoActPolicy": "decide",
   "members": [
     "bot_seed_product",
     "bot_seed_designer",
