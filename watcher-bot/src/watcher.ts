@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BotTurn } from '@chatao/sdk';
 import { ChataoBot } from '@chatao/sdk';
-import { uploadFile } from '@taobots/attachments';
+import { uploadAttachmentFile } from '@chatao/sdk';
 import { resolveScreenshotDir, resolveWorkdir } from './screenshot-dir.js';
 export const DEFAULT_QUIET_MS = 1_000;
 export const DEFAULT_SCAN_MS = 1_000;
@@ -374,12 +374,12 @@ function instance(): Watcher {
     upload: async (file) => {
       const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
       if (!botToken) throw new Error('not connected to chatao');
-      const attachment = await uploadFile({
-        httpUrl: serverHttpUrl(),
+      const attachment = await uploadAttachmentFile(
+        serverHttpUrl(),
         botToken,
         roomId,
-        filePath: file.path,
-      });
+        file.path,
+      );
       return attachment.id;
     },
     post: async (text, attachmentIds) => {

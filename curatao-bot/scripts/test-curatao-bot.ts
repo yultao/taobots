@@ -436,6 +436,10 @@ try {
     token: 'test-token',
     httpUrl: 'http://127.0.0.1:8787',
     attachments: [],
+    attachmentFiles: [],
+    attachmentPaths: [],
+    attachmentFailures: [],
+    attachmentContext: '',
     downloadAttachment: async () => {
       throw new Error('no attachments in this fake turn');
     },

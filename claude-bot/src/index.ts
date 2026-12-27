@@ -1,6 +1,10 @@
 import { startBot } from '@chatao/sdk';
 import { duty, reply, runtime } from './claude.js';
-import { deskBotName, formatClaudeStartupLog } from './cli.js';
+import {
+  deskBotName,
+  formatClaudeStartupLog,
+  resolveClaudeWorkdir,
+} from './cli.js';
 
 console.log(
   `[claude-bot] ${formatClaudeStartupLog({
@@ -20,4 +24,5 @@ await startBot({
   runtime: runtime(),
   url,
   httpUrl,
+  workdir: resolveClaudeWorkdir(),
 });

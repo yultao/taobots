@@ -15,7 +15,6 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | `claude-bot` | Local Claude Code runtime (`@taobots/claude-bot`). `src/index.ts` starts the bot; `src/claude.ts` calls Claude Code. |
 | `openai-bot` | Local OpenAI-compatible stream runtime (`@taobots/openai-bot`). `src/index.ts` starts the bot; `src/openai.ts` calls the OpenAI-compatible API. |
 | `watcher-bot` | Minutes screenshot intake. |
-| `attachments` | Shared `@taobots/attachments`: attachment upload wrapper over the `@chatao/sdk` helper plus reply-media extraction (media path lines in a bot reply upload and attach to the posted message). Used by Watcher, Claude, and OpenAI runtimes. Inbound attachments: the Claude runtime downloads the waking message's files into `<workdir>/attachments/` and names the local paths in filename order for Claude's Read tool (Minutes Reader reads Watcher's screenshots this way); the OpenAI runtime sees attachment metadata only. |
 | `curatao-bot` | Mention-only archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
 | `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, Minutes, and Salon. Watches those rooms and writes segment Markdown into this bot's work directory. No model. Export is Exportao's job, not a room setting. |
 

@@ -2,10 +2,9 @@
   "name": "taobots",
   "private": true,
   "version": "0.1.0",
-  "description": "Personal Chatao desk: catalog, provision, Claude and OpenAI runtimes, Watcher, Curatao, Exportao, and shared attachments",
+  "description": "Personal Chatao desk: catalog, provision, Claude and OpenAI runtimes, Watcher, Curatao, Exportao",
   "type": "module",
   "workspaces": [
-    "attachments",
     "claude-bot",
     "openai-bot",
     "watcher-bot",
@@ -15,7 +14,7 @@
   "scripts": {
     "start-desk": "bash scripts/start-desk.sh",
     "test:start-desk": "tsx scripts/test-start-desk.ts",
-    "test": "npm run test:start-desk && npm test -w @taobots/attachments && npm test -w @taobots/claude-bot && npm test -w @taobots/openai-bot && npm test -w @chatao/watcher-bot && npm test -w @chatao/curatao-bot && npm test -w @taobots/exportao-bot"
+    "test": "npm run test:start-desk && npm test -w @taobots/claude-bot && npm test -w @taobots/openai-bot && npm test -w @chatao/watcher-bot && npm test -w @chatao/curatao-bot && npm test -w @taobots/exportao-bot"
   },
   "dependencies": {
     "@chatao/protocol": "file:../chatao/packages/protocol",

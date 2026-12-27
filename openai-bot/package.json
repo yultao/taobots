@@ -14,7 +14,6 @@
   "dependencies": {
     "@chatao/protocol": "*",
     "@chatao/sdk": "*",
-    "@taobots/attachments": "*",
     "openai": "^4.77.0",
     "ws": "^8.18.0"
   },

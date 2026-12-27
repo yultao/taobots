@@ -11,14 +11,12 @@
     "test:cli-env": "tsx scripts/test-cli-env.ts",
     "test:mcp-config": "tsx scripts/test-mcp-config.ts",
     "test:stream-parse": "tsx scripts/test-stream-parse.ts",
-    "test": "npm run test:cli-env && npm run test:mcp-config && npm run test:stream-parse && npm run test:inbound-attachments",
-    "smoke": "tsx scripts/smoke.ts",
-    "test:inbound-attachments": "tsx scripts/test-inbound-attachments.ts"
+    "test": "npm run test:cli-env && npm run test:mcp-config && npm run test:stream-parse",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@chatao/protocol": "*",
     "@chatao/sdk": "*",
-    "@taobots/attachments": "*",
     "ws": "^8.18.0"
   },
   "devDependencies": {

@@ -2,7 +2,6 @@
   "dependencies": {
     "@chatao/protocol": "*",
     "@chatao/sdk": "*",
-    "@taobots/attachments": "*",
     "ws": "^8.18.0"
   },
   "description": "Watcher bot: watches a screenshot folder and hands new meeting screenshots to Reader in Minutes (thin sensor, no model)",

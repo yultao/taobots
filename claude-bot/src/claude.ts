@@ -8,15 +8,10 @@
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
 import { getBotSession, upsertBotSession } from '@chatao/sdk';
-import { attachReplyMedia, type BotReply } from '@taobots/attachments';
 import {
   createClaudeRunner,
   resolveDangerouslySkipPermissions,
 } from './cli.js';
-import {
-  attachmentPromptContext,
-  materializeTurnAttachments,
-} from './inbound-attachments.js';
 
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = '';
@@ -104,7 +99,7 @@ function systemPrompt(turn: BotTurn): string {
     'Speak when you have your role’s result; do not pad with status, plans, or “still working” narration, and never skip a required output. Never post blank-only replies, text that only describes empty lines, or placeholder text like “<blank line>”. When your post for this turn is done, stop: do not keep posting without new human or @ input.',
     'Learn other bots only from the current room roster and their capabilities. When your duty calls for @-mentioning a peer, copy `@Name (id=… kind=bot)` from the roster — id and kind are required, and a bare `@Name` does not wake a peer. When you need a judgment you do not own, @-mention the bot whose capabilities match it, unless your duty says not to @ anyone. No turn order. Stay in your role; do not take over another role’s judgment or deliverable.',
     'When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.',
-    'To show a screenshot or video in the room, put its absolute path on its own line: the runtime uploads the file, attaches it to your message, and removes the path line. A path inside a sentence stays text and attaches nothing.',
+    'To show a screenshot or video in the room, put its absolute path on its own line: it is uploaded, attached to your message, and the path line removed. A path inside a sentence stays text and attaches nothing.',
     'You run non-interactively: nobody can approve a permission prompt for you. Never ask the human to approve or configure permissions. If a tool is blocked, work around it or finish what you can and state plainly what was blocked.',
     turn.roster,
   ].join('\n\n');
@@ -112,16 +107,11 @@ function systemPrompt(turn: BotTurn): string {
 
 /**
  * When chatao asks this bot to act, call Claude Code and return the
- * reply or stay silent. Attachments on the waking message are
- * downloaded into `<workdir>/attachments/` and their local paths
- * named in the prompt in filename order, so Claude can Read them
- * (Minutes Reader converting Watcher's screenshots). Absolute
- * media path lines in the reply (screenshot/video evidence) are
- * uploaded and returned as attachmentIds with the path lines
- * stripped; the turn carries the server URL, bot token, and roomId
- * for the upload.
+ * reply or stay silent. Attachment mechanics are the SDK's: inbound
+ * files arrive downloaded in the workdir (turn.attachmentContext
+ * names them), media path lines in the reply are uploaded/attached.
  */
-export async function reply(turn: BotTurn): Promise<BotReply> {
+export async function reply(turn: BotTurn): Promise<string> {
   const active = runner();
   const priorSession = await loadRuntimeSession(
     turn.httpUrl,
@@ -156,9 +146,7 @@ export async function reply(turn: BotTurn): Promise<BotReply> {
   let lastThinkingPublishedLen = 0;
   let lastToolPublished = '';
   const transcript = priorSession ? '' : `\n\n${turn.transcript}`;
-  const attachmentContext = attachmentPromptContext(
-    await materializeTurnAttachments(turn, active.workdir),
-  );
+  const attachmentContext = turn.attachmentContext;
   const prompt =
     `${systemPrompt(turn)}${transcript}\n\nLatest message from ${turn.fromName} (${turn.fromKind}):\n${turn.text}` +
     (attachmentContext ? `\n\n${attachmentContext}` : '');
@@ -294,11 +282,6 @@ export async function reply(turn: BotTurn): Promise<BotReply> {
     messageId: turn.messageId,
     ...(sessionId ? { runtimeSessionId: sessionId } : {}),
   });
-  return attachReplyMedia({
-    text: finalText,
-    httpUrl: turn.httpUrl,
-    botToken: turn.token,
-    roomId: turn.roomId,
-    log: (msg) => console.warn(`[claude-bot] ${msg}`),
-  });
+  // Media path lines in finalText are uploaded/attached by the SDK.
+  return finalText;
 }
