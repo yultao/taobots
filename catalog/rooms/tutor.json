@@ -1,0 +1,12 @@
+{
+  "order": 2,
+  "key": "tutor",
+  "id": "room_seed_tutor",
+  "name": "Tutor",
+  "visibility": "public",
+  "autoActPolicy": "decide",
+  "members": [
+    "bot_seed_tutor"
+  ],
+  "autoExport": true
+}

@@ -40,7 +40,8 @@
     "researcher",
     "reviewer",
     "maker",
-    "checker"
+    "checker",
+    "tutor"
   ],
   "curatao": ["curatao"],
   "watcher": ["watcher"],
@@ -73,6 +74,7 @@
     "reviewer": "reviewer",
     "maker": "maker",
     "checker": "checker",
+    "tutor": "tutor",
     "curatao": "curatao",
     "watcher": "watcher"
   },
@@ -117,6 +119,7 @@
     "moderator": "salon",
     "advocate": "salon",
     "critic": "salon",
-    "analyst": "salon"
+    "analyst": "salon",
+    "tutor": "tutor"
   }
 }
