@@ -18,8 +18,11 @@
  * session video under `./playwright-recordings`). Engineer keeps context7 in
  * the same `.mcp.json`. Other slugs do not get Playwright or that file.
  *
- * Salon moderator and analyst get the fetch and search (DuckDuckGo, no
- * API key) servers and their skills; advocate and critic get neither. Minutes, Specs, Design, and
+ * Salon moderator and analyst, Collect survey and researcher, and Check
+ * checker get the fetch and search (DuckDuckGo, no API key) servers and
+ * their skills; advocate and critic get neither. Collect reviewer and
+ * Check maker get fetch only. Collect dispatcher gets neither — it only
+ * restates and assigns. Minutes, Specs, Design, and
  * Pulls slugs get skills and an empty server map.
  * Screenshot and text files are Claude's Read tool. Splitting a long text
  * is the shell. Those bots do not get Playwright, an accessibility server,
@@ -363,12 +366,25 @@ function assertNoGitMcp(config: ClaudeMcpConfig): void {
 
 function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkillFile[] {
   if (role) return skillsForRole(role);
-  if (SALON_RESEARCH_SLUGS.has(slug)) return [SEARCH_THE_WEB, FETCH_A_PAGE];
+  if (RESEARCH_SLUGS.has(slug)) return [SEARCH_THE_WEB, FETCH_A_PAGE];
+  if (FETCH_ONLY_SLUGS.has(slug)) return [FETCH_A_PAGE];
   return FILE_SHELL_SKILLS[slug] ?? [];
 }
 
-/** Salon seats that check current facts: search + fetch servers. */
-const SALON_RESEARCH_SLUGS = new Set(['moderator', 'analyst']);
+/**
+ * Bots that check current facts: search + fetch servers. Salon moderator
+ * and analyst, Collect survey and researcher (evidence with sources and
+ * dates), Check checker (verify the deliverable's claims, including
+ * figures with no cited source).
+ */
+const RESEARCH_SLUGS = new Set(['moderator', 'analyst', 'survey', 'researcher', 'checker']);
+
+/**
+ * Fetch only, no search: Collect reviewer spot-checks sources cited in
+ * the bundle; Check maker reads pages the task references. Neither is
+ * the research step, so neither searches.
+ */
+const FETCH_ONLY_SLUGS = new Set(['reviewer', 'maker']);
 
 /**
  * MCP config for one Claude bot slug. Minutes, Specs, Design, and Pulls get skills
@@ -381,9 +397,11 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   if (!slug) throw new Error('Claude MCP slug is empty');
 
   const role: ClaudeDevsMcpRole | null = isCanonicalRole(slug) ? slug : null;
-  const mcpServers = role ? serversForRole(role) : SALON_RESEARCH_SLUGS.has(slug)
+  const mcpServers = role ? serversForRole(role) : RESEARCH_SLUGS.has(slug)
       ? { search: copyServer(SEARCH_SERVER), fetch: copyServer(FETCH_SERVER) }
-      : {};
+      : FETCH_ONLY_SLUGS.has(slug)
+        ? { fetch: copyServer(FETCH_SERVER) }
+        : {};
   const config: ClaudeMcpConfig = { mcpServers };
   assertNoGitMcp(config);
   const approval: ClaudeMcpApproval = {

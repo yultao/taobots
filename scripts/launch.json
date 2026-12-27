@@ -10,13 +10,7 @@
     "brief",
     "outline",
     "compose",
-    "polish",
-    "dispatcher",
-    "survey",
-    "researcher",
-    "reviewer",
-    "maker",
-    "checker"
+    "polish"
   ],
   "baotao": ["baotao"],
   "claude": [
@@ -40,7 +34,13 @@
     "moderator",
     "advocate",
     "critic",
-    "analyst"
+    "analyst",
+    "dispatcher",
+    "survey",
+    "researcher",
+    "reviewer",
+    "maker",
+    "checker"
   ],
   "curatao": ["curatao"],
   "watcher": ["watcher"],
@@ -67,6 +67,12 @@
     "advocate": "advocate",
     "critic": "critic",
     "analyst": "analyst",
+    "dispatcher": "dispatcher",
+    "survey": "survey",
+    "researcher": "researcher",
+    "reviewer": "reviewer",
+    "maker": "maker",
+    "checker": "checker",
     "curatao": "curatao",
     "watcher": "watcher"
   },
