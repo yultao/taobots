@@ -540,6 +540,8 @@ type StreamParseState = {
   text: string;
   thinking: string;
   sessionId?: string;
+  /** Offset in `thinking` where the current thinking segment began. */
+  thinkingSegmentStart?: number;
 };
 
 function snapshotDelta(
@@ -604,6 +606,64 @@ export function extractToolNamesFromBlocks(content: unknown): string[] {
   return names;
 }
 
+
+/**
+ * Merge a full thinking block into the accumulated thinking. A turn can
+ * think in several segments (think -> tool -> think again); each segment's
+ * full block contains only that segment, so replacing would make the
+ * earlier reasoning vanish and restart. Append new segments instead.
+ * Returns the added delta, or null for duplicate echoes.
+ */
+function mergeFullThinking(state: StreamParseState, piece: string): string | null {
+  if (!state.thinking) {
+    state.thinking = piece;
+    return piece;
+  }
+  if (piece === state.thinking || state.thinking.startsWith(piece)) return null;
+  if (piece.startsWith(state.thinking)) {
+    const delta = piece.slice(state.thinking.length);
+    state.thinking = piece;
+    return delta || null;
+  }
+  const segStart = state.thinkingSegmentStart;
+  if (segStart !== undefined && segStart <= state.thinking.length) {
+    const segment = state.thinking.slice(segStart);
+    if (piece.startsWith(segment)) {
+      const delta = piece.slice(segment.length);
+      if (!delta) return null;
+      state.thinking += delta;
+      return delta;
+    }
+    if (segment.startsWith(piece)) return null;
+    // Full block disagrees with its own partials: trust the full block for
+    // this segment only, keep earlier segments.
+    state.thinking = state.thinking.slice(0, segStart) + piece;
+    return piece;
+  }
+  // No segment marker: full echo of the latest segment after its deltas.
+  if (state.thinking.endsWith(piece)) return null;
+  // Partial overlap: state ends with a prefix of the full segment.
+  for (let k = Math.min(piece.length - 1, state.thinking.length); k >= 4; k -= 1) {
+    if (state.thinking.endsWith(piece.slice(0, k))) {
+      const delta = piece.slice(k);
+      state.thinking += delta;
+      return delta;
+    }
+  }
+  // A new segment with no partials seen: append, never replace.
+  const separator = state.thinking.endsWith('\n') ? '' : '\n\n';
+  state.thinking += separator + piece;
+  return separator + piece;
+}
+
+/** Mark where a new thinking segment starts (content_block_start). */
+function beginThinkingSegment(state: StreamParseState): void {
+  if (state.thinking && !state.thinking.endsWith('\n')) {
+    state.thinking += '\n\n';
+  }
+  state.thinkingSegmentStart = state.thinking.length;
+}
+
 /**
  * Apply text growth for a channel. Returns a delta when the channel grew;
  * suppresses no-op / duplicate full-block echoes after partial streaming.
@@ -617,23 +677,9 @@ function applyChannelGrowth(
   if (!piece) return null;
   if (channel === 'thinking') {
     if (mode === 'full') {
-      if (piece === state.thinking) return null;
-      if (state.thinking && piece.startsWith(state.thinking)) {
-        const delta = piece.slice(state.thinking.length);
-        if (!delta) return null;
-        state.thinking = piece;
-        return snapshotDelta(state, { delta, channel: 'thinking' });
-      }
-      // Fresh full block (no prior partials, or non-prefix) — replace.
-      if (state.thinking && !piece.startsWith(state.thinking) && state.thinking.startsWith(piece)) {
-        return null;
-      }
-      const delta =
-        state.thinking && piece.startsWith(state.thinking)
-          ? piece.slice(state.thinking.length)
-          : piece;
-      state.thinking = piece;
-      return snapshotDelta(state, { delta: delta || piece, channel: 'thinking' });
+      const delta = mergeFullThinking(state, piece);
+      if (!delta) return null;
+      return snapshotDelta(state, { delta, channel: 'thinking' });
     }
     state.thinking += piece;
     return snapshotDelta(state, { delta: piece, channel: 'thinking' });
@@ -714,7 +760,7 @@ export function applyStreamJsonLine(
     const content = contentArrayFromFrame(obj);
     if (content) {
       const thinking = extractThinkingFromBlocks(content);
-      if (thinking) state.thinking = thinking;
+      if (thinking) mergeFullThinking(state, thinking);
     }
     return [snapshotDelta(state, { done: true })];
   }
@@ -732,6 +778,7 @@ export function applyStreamJsonLine(
             : null;
         const blockType = block && typeof block.type === 'string' ? block.type : '';
         if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+          beginThinkingSegment(state);
           return [
             statusHintDelta(state, {
               channel: 'thinking',
@@ -779,6 +826,7 @@ export function applyStreamJsonLine(
         : null;
     const blockType = block && typeof block.type === 'string' ? block.type : '';
     if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+      beginThinkingSegment(state);
       return [
         statusHintDelta(state, { channel: 'thinking', statusHint: 'Thinking…' }),
       ];

@@ -153,4 +153,35 @@ assert(
   'CHATAO_WORKDIR is ignored',
 );
 
-console.log(JSON.stringify({ ok: true, checks: 18 }, null, 2));
+// Multi-segment turn: think -> tool -> think again. The second segment's
+// full block must append to the first, not replace it (vanish + restart).
+const segState: { text: string; thinking: string; thinkingSegmentStart?: number } = {
+  text: '',
+  thinking: '',
+};
+function segLine(obj: unknown): string {
+  return JSON.stringify(obj);
+}
+applyStreamJsonLine(segState, segLine({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } } }));
+applyStreamJsonLine(segState, segLine({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'first segment reasoning' } } }));
+applyStreamJsonLine(segState, segLine({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'first segment reasoning' }, { type: 'tool_use', id: 'toolu_9', name: 'Bash', input: {} }] } }));
+assert(segState.thinking === 'first segment reasoning', 'segment one kept after full echo');
+applyStreamJsonLine(segState, segLine({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } } }));
+applyStreamJsonLine(segState, segLine({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'second segment' } } }));
+const segDeltas = applyStreamJsonLine(segState, segLine({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'second segment reasoning' }] } }));
+assert(
+  segState.thinking.includes('first segment reasoning') &&
+    segState.thinking.includes('second segment reasoning'),
+  `thinking accumulates across segments, got: ${segState.thinking}`,
+);
+assert(segDeltas.some((d) => d.thinking === segState.thinking), 'published thinking is accumulated');
+
+// Same, but no partials for the second segment (full block only): append.
+const seg2State = { text: '', thinking: 'earlier reasoning' };
+applyStreamJsonLine(seg2State, segLine({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'later reasoning' }] } }));
+assert(
+  seg2State.thinking.includes('earlier reasoning') && seg2State.thinking.includes('later reasoning'),
+  `full-only segment appends, got: ${seg2State.thinking}`,
+);
+
+console.log(JSON.stringify({ ok: true, checks: 22 }, null, 2));
