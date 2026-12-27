@@ -6,6 +6,7 @@ Layout:
 
 - `src/index.ts` — `startBot({ duty, reply, runtime })`
 - `src/claude.ts` — duty string and the Claude Code call
+- `src/inbound-attachments.ts` — downloads the waking message's attachments into `<workdir>/attachments/` and names the local paths in the prompt in filename order for Claude's Read tool
 
 The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. When those names are unset and Claude Code has no stored login, this bot defaults them to `http://127.0.0.1:11434`, empty, `ollama`, and `qwen3`. A written value overrides the matching default. If Claude Code already has a stored login, unset names stay unset so that login is used. A `.env` is only needed to override. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
 

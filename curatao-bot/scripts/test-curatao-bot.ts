@@ -435,6 +435,13 @@ try {
     correlationId: 'corr_mention',
     token: 'test-token',
     httpUrl: 'http://127.0.0.1:8787',
+    attachments: [],
+    downloadAttachment: async () => {
+      throw new Error('no attachments in this fake turn');
+    },
+    uploadAttachment: async () => {
+      throw new Error('no uploads in this fake turn');
+    },
     progress: () => undefined,
   });
   try {

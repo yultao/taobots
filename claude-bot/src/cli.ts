@@ -1146,15 +1146,14 @@ export function createClaudeRunner(
     workdir,
     model,
     run(input) {
+      const modelArg = input.model?.trim() || perBotModel;
       const args = buildClaudeArgs(input, {
         outputFormat,
         allowedTools,
         dangerouslySkipPermissions,
         verbose,
         includePartialMessages: stream,
-        ...((input.model?.trim() || perBotModel)
-          ? { model: input.model?.trim() || perBotModel }
-          : {}),
+        ...(modelArg ? { model: modelArg } : {}),
       });
       const childEnv = buildClaudeChildEnv(env);
 

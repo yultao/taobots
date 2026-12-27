@@ -86,6 +86,7 @@ function msg(
 ): RoomMessage {
   return {
     roomId,
+    attachments: [],
     createdAt: '2026-12-22T18:00:00.000Z',
     ...partial,
   };

@@ -1,10 +1,10 @@
 /**
  * Watcher bot tests: baseline on first run, 1s quiet-period
  * batching in filename order, one hint post per batch (count +
- * filenames + bare full paths + structured @Reader; images render
- * once, in the hint), ledger dedupe across restart, post failure
- * stays pending
- * and retries, screenshot-dir resolution. Fake poster.
+ * filenames + uploaded attachmentIds + structured @Reader; no
+ * absolute paths in the text), ledger dedupe across restart,
+ * upload/post failure stays pending and retries, screenshot-dir
+ * resolution. Fake uploader and poster.
  * Run: npm test -w @chatao/watcher-bot
  */
 import assert from 'node:assert/strict';
@@ -38,8 +38,10 @@ function shot(name: string, content: string): void {
   utimesSync(p, old, old);
 }
 
-const posted: string[] = [];
+const posted: { text: string; attachmentIds: string[] }[] = [];
+const uploaded: string[] = [];
 let postFails = false;
+let uploadFails = false;
 
 function makeWatcher(): Watcher {
   return new Watcher({
@@ -47,9 +49,14 @@ function makeWatcher(): Watcher {
     workdir,
     now: () => now,
     log: () => {},
-    post: async (text) => {
+    upload: async (file) => {
+      if (uploadFails) throw new Error('upload offline');
+      uploaded.push(file.name);
+      return `att_${file.name}`;
+    },
+    post: async (text, attachmentIds) => {
       if (postFails) throw new Error('room offline');
-      posted.push(text);
+      posted.push({ text, attachmentIds });
     },
   });
 }
@@ -62,9 +69,10 @@ assert.equal(await watcher.scanOnce(), 'baselined');
 assert.equal(posted.length, 0);
 assert.equal(watcher.pendingCount(), 0);
 
-// New screenshots: wait out the 1s quiet period, then ONE hint
-// in filename order: filenames + bare full paths (images render
-// once, here) + @Reader. No transcript, no handoff to the five.
+// New screenshots: wait out the 1s quiet period, then each file
+// uploads and ONE hint posts in filename order: filenames +
+// attachmentIds + @Reader, no absolute paths. No transcript, no
+// handoff to the five.
 shot('c.jpg', 'CCC');
 shot('b.png', 'BBB');
 assert.equal(await watcher.scanOnce(), 'waiting');
@@ -73,13 +81,18 @@ assert.equal(await watcher.scanOnce(), 'waiting');
 now += 1_000;
 assert.equal(await watcher.scanOnce(), 'posted');
 assert.equal(posted.length, 1);
-assert.match(posted[0]!, /Watcher: 2 new screenshot\(s\): `b\.png`, `c\.jpg`/);
-assert.ok(
-  posted[0]!.includes(`\n${path.join(shots, 'b.png')}\n${path.join(shots, 'c.jpg')}\n`),
-  'bare full paths, one per line, filename order',
+assert.deepEqual(uploaded, ['b.png', 'c.jpg']);
+assert.deepEqual(posted[0]!.attachmentIds, ['att_b.png', 'att_c.jpg']);
+assert.match(
+  posted[0]!.text,
+  /Watcher: 2 new screenshot\(s\) attached: `b\.png`, `c\.jpg`/,
 );
-assert.match(posted[0]!, /@Reader \(id=bot_live_reader kind=bot\)/);
-assert.doesNotMatch(posted[0]!, /@Interpreter|@Tracker|@Inquirer|@Translator/);
+assert.ok(
+  !posted[0]!.text.includes(shots),
+  'no absolute paths in the hint text',
+);
+assert.match(posted[0]!.text, /@Reader \(id=bot_live_reader kind=bot\)/);
+assert.doesNotMatch(posted[0]!.text, /@Interpreter|@Tracker|@Inquirer|@Translator/);
 assert.equal(watcher.pendingCount(), 0);
 
 // Restart: ledger dedupes, nothing reposted.
@@ -101,8 +114,24 @@ now += 11_000;
 assert.equal(await watcher.scanOnce(), 'posted');
 assert.equal(watcher.pendingCount(), 0);
 assert.equal(posted.length, 2);
-assert.match(posted[1]!, /Watcher: 1 new screenshot\(s\)[\s\S]*`d\.webp`/);
-assert.match(posted[1]!, /@Reader \(id=bot_live_reader kind=bot\)/);
+assert.match(posted[1]!.text, /Watcher: 1 new screenshot\(s\) attached[\s\S]*`d\.webp`/);
+assert.deepEqual(posted[1]!.attachmentIds, ['att_d.webp']);
+assert.match(posted[1]!.text, /@Reader \(id=bot_live_reader kind=bot\)/);
+
+// Upload failure: stays pending, nothing posted; retry uploads + posts.
+uploadFails = true;
+shot('e.png', 'EEE');
+assert.equal(await watcher.scanOnce(), 'waiting');
+now += 11_000;
+assert.equal(await watcher.scanOnce(), 'waiting');
+assert.equal(watcher.pendingCount(), 1);
+assert.equal(posted.length, 2);
+uploadFails = false;
+now += 11_000;
+assert.equal(await watcher.scanOnce(), 'posted');
+assert.equal(watcher.pendingCount(), 0);
+assert.equal(posted.length, 3);
+assert.deepEqual(posted[2]!.attachmentIds, ['att_e.png']);
 
 // Screenshot-dir resolution: env > config.json > workdir/screenshots.
 const home = path.join(dir, 'home');

@@ -171,7 +171,7 @@ const BROWSER_TESTING = skillFile(
 1. browser_navigate to the running app URL.
 2. browser_snapshot, then browser_click or browser_type using the snapshot refs.
 3. browser_take_screenshot after the action that matters.
-4. Report the URL, the action, and what the screenshot shows.`,
+4. Report the URL, the action, and what the screenshot shows. Put the screenshot's absolute path on its own line in the reply: the runtime uploads and attaches it, removing the path line.`,
 );
 
 const BROWSER_TESTING_WITH_RECORDING = skillFile(
@@ -185,7 +185,7 @@ const BROWSER_TESTING_WITH_RECORDING = skillFile(
 4. browser_verify_text_visible or browser_verify_element_visible for a check.
 5. browser_take_screenshot after the action that matters.
 6. browser_stop_video and keep the saved .webm path with the screenshot.
-7. Report the URL, the action, the screenshot, and the video path.`,
+7. Report the URL, the action, and what the screenshot and video show. Put the screenshot's and the video's absolute paths each on its own line in the reply: the runtime uploads and attaches them, removing the path lines.`,
 );
 
 const FETCH_A_PAGE = skillFile(
@@ -222,9 +222,9 @@ const READ_CAPTION = skillFile(
   'Turn a caption screenshot into text with Claude Read. A transcript file is already text.',
   `Use Claude's Read tool. No extra server.
 
-1. An image, or a path to an image, is a caption screenshot. Read it and write down the words on the screen.
+1. An image attached to the message, or a path to an image, is a caption screenshot. Read it and write down the words on the screen. Attached screenshots arrive in filename order; keep that order.
 2. A transcript, or a path to a text file, is already text. Read the file. Do not treat it as an image.
-3. Keep the words. Do not shorten them in this step.`,
+3. Keep the words. Do not shorten them in this step. Post no screenshot path back: it would attach the screenshot again.`,
 );
 
 const READ_TEXT = skillFile(

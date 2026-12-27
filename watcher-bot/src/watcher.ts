@@ -1,10 +1,11 @@
 /**
  * Watcher core: a thin sensor. Watch a screenshot folder, batch new
- * meeting-caption screenshots after a 1s quiet period, and post ONE
- * hint to Minutes: count + filenames + each full path on its own
- * bare line + a structured @Reader mention. The bare paths render
- * the screenshots inline — once, in Watcher's message. Watcher
- * itself runs no model and posts no transcript.
+ * meeting-caption screenshots after a 1s quiet period, upload each
+ * screenshot as a room attachment, and post ONE hint to Minutes:
+ * count + filenames + the attachmentIds + a structured @Reader
+ * mention. No absolute paths in the hint text — the screenshots
+ * arrive as attachments on Watcher's message, once. Watcher itself
+ * runs no model and posts no transcript.
  *
  * Deterministic harness: fs.watch + poll, size-stability check,
  * quiet-period batching in filename order, processed ledger
@@ -14,15 +15,17 @@
  * like ~/Desktop must not dump its history into Minutes on first
  * start; WATCHER_PROCESS_EXISTING=1 overrides. Ledger marks a
  * batch done when the hint post succeeds — Watcher's
- * responsibility ends at delivery to Reader. Post failure (room
- * offline / no token): nothing is marked, the batch retries on
- * later scans.
+ * responsibility ends at delivery to Reader. Upload or post
+ * failure (room offline / no token): nothing is marked, the batch
+ * retries on later scans (already-uploaded files upload again;
+ * the orphaned attachments are unreferenced).
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { BotTurn } from '@chatao/sdk';
 import { ChataoBot } from '@chatao/sdk';
+import { uploadFile } from '@taobots/attachments';
 import { resolveScreenshotDir, resolveWorkdir } from './screenshot-dir.js';
 export const DEFAULT_QUIET_MS = 1_000;
 export const DEFAULT_SCAN_MS = 1_000;
@@ -49,8 +52,10 @@ export interface WatcherOptions {
   screenshotDir: string;
   /** Ledger + lock live here. */
   workdir: string;
+  /** Upload one screenshot, return its attachment id. Throw = batch stays pending. */
+  upload: (file: ScreenshotFile) => Promise<string>;
   /** Post one message to Minutes. Throw = offline, batch stays pending. */
-  post: (text: string) => Promise<void>;
+  post: (text: string, attachmentIds: string[]) => Promise<void>;
   quietMs?: number;
   scanMs?: number;
   settleMs?: number;
@@ -76,7 +81,8 @@ interface Ledger {
 export class Watcher {
   readonly screenshotDir: string;
   readonly workdir: string;
-  private readonly post: (text: string) => Promise<void>;
+  private readonly upload: (file: ScreenshotFile) => Promise<string>;
+  private readonly post: (text: string, attachmentIds: string[]) => Promise<void>;
   private readonly quietMs: number;
   private readonly scanMs: number;
   private readonly settleMs: number;
@@ -99,6 +105,7 @@ export class Watcher {
   constructor(opts: WatcherOptions) {
     this.screenshotDir = opts.screenshotDir;
     this.workdir = opts.workdir;
+    this.upload = opts.upload;
     this.post = opts.post;
     this.quietMs = opts.quietMs ?? DEFAULT_QUIET_MS;
     this.scanMs = opts.scanMs ?? DEFAULT_SCAN_MS;
@@ -291,24 +298,28 @@ export class Watcher {
   }
 
   /**
-   * Post the hint and mark done. The hint IS the delivery: count +
-   * filenames + bare full paths (images render once, here) +
-   * structured @Reader.
+   * Upload the screenshots, post the hint, mark done. The hint IS
+   * the delivery: count + filenames + attachmentIds (screenshots
+   * attached to this message, once) + structured @Reader. No
+   * absolute paths in the text.
    */
   private async processBatch(
     files: ScreenshotFile[],
   ): Promise<'posted' | 'waiting'> {
     const hint =
-      `Watcher: ${files.length} new screenshot(s): ` +
+      `Watcher: ${files.length} new screenshot(s) attached: ` +
       `${files.map((f) => `\`${f.name}\``).join(', ')}\n` +
-      `${files.map((f) => path.resolve(f.path)).join('\n')}\n` +
-      `${readerMention()} — please read these screenshots, convert ` +
-      'them to transcript text in filename order, post the ' +
+      `${readerMention()} — please read the attached screenshots, ` +
+      'convert them to transcript text in filename order, post the ' +
       'transcript text only (no paths), then hand off.';
     try {
-      await this.post(hint);
+      const attachmentIds: string[] = [];
+      for (const file of files) {
+        attachmentIds.push(await this.upload(file));
+      }
+      await this.post(hint, attachmentIds);
     } catch (err) {
-      // Room offline: nothing marked; the batch (and its hint)
+      // Room offline: nothing marked; the batch (uploads + hint)
       // retries on a later scan.
       this.lastAction = `hint post failed, batch stays pending: ${err instanceof Error ? err.message : String(err)}`;
       this.log(this.lastAction);
@@ -337,6 +348,13 @@ let poster: ChataoBot | undefined;
 let posterReady = false;
 let screenshotDir = '';
 
+function serverHttpUrl(): string {
+  return (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
+    /\/$/,
+    '',
+  );
+}
+
 function instance(): Watcher {
   if (watcher) return watcher;
   const workdir = resolveWorkdir();
@@ -353,9 +371,20 @@ function instance(): Watcher {
     ...(quietMs !== undefined ? { quietMs } : {}),
     ...(scanMs !== undefined ? { scanMs } : {}),
     processExisting: process.env.WATCHER_PROCESS_EXISTING === '1',
-    post: async (text) => {
+    upload: async (file) => {
+      const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
+      if (!botToken) throw new Error('not connected to chatao');
+      const attachment = await uploadFile({
+        httpUrl: serverHttpUrl(),
+        botToken,
+        roomId,
+        filePath: file.path,
+      });
+      return attachment.id;
+    },
+    post: async (text, attachmentIds) => {
       if (!poster || !posterReady) throw new Error('not connected to chatao');
-      await poster.sendMessageAndWait({ roomId, text });
+      await poster.sendMessageAndWait({ roomId, text, attachmentIds });
     },
   });
   return watcher;
@@ -378,10 +407,7 @@ async function connectPoster(): Promise<void> {
   if (!botToken || poster) return;
   const roomId = process.env.CHATAO_ROOM_ID?.trim();
   if (!roomId) return;
-  const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
-    /\/$/,
-    '',
-  );
+  const httpUrl = serverHttpUrl();
   const wsUrl = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
   poster = new ChataoBot({
     wsUrl,

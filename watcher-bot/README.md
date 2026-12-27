@@ -1,6 +1,6 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a 1s quiet period and handed to Reader with one hint message.
+Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a 1s quiet period, uploaded as room attachments, and handed to Reader with one hint message carrying the attachmentIds and no file paths.
 
 Layout:
 

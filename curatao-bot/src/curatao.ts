@@ -247,9 +247,15 @@ type ModelVerdict =
     }
   | { kind: 'error'; error: 'claude-unavailable' | 'bad-response'; modelLabel: string };
 
-/** Frontmatter `model:` value for a runner: runtime plus ANTHROPIC_MODEL when set. */
+/**
+ * Frontmatter `model:` value for a runner: runtime plus the
+ * configured model when set. The runner reports 'default' when no
+ * model is configured; that is not a model name, so it stays off.
+ */
 export function claudeModelLabel(runner: ClaudeRunner): string {
-  return runner.model ? `claude-code/${runner.model}` : 'claude-code';
+  return runner.model && runner.model !== 'default'
+    ? `claude-code/${runner.model}`
+    : 'claude-code';
 }
 
 function expandPath(raw: string, homeDir: string): string {
