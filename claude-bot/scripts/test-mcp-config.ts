@@ -358,15 +358,10 @@ const approvalOnDisk = JSON.parse(
 ) as { enableAllProjectMcpServers: boolean; enabledMcpjsonServers: string[] };
 assert.deepEqual(mcpOnDisk, tester.config);
 assert.deepEqual(approvalOnDisk, tester.approval);
-// Non-interactive bots cannot answer permission prompts: the workdir
-// settings pre-allow core tools plus this bot's MCP servers.
-assert.equal(tester.approval.permissions.defaultMode, 'acceptEdits');
-for (const tool of ['Bash', 'Edit', 'Write', 'Read', 'mcp__playwright']) {
-  assert.ok(
-    tester.approval.permissions.allow.includes(tool),
-    `approval allowlist missing ${tool}`,
-  );
-}
+// No tool allowlist in workdir settings: start-desk forces
+// --dangerously-skip-permissions, so an allowlist would be redundant.
+assert.ok(!('permissions' in tester.approval), 'approval must not carry a permissions allowlist');
+assert.ok(!('permissions' in approvalOnDisk), 'settings.local.json must not carry a permissions allowlist');
 assert.equal(path.basename(writtenTester.mcpPath), '.mcp.json');
 assert.equal(writtenTester.playwrightConfigPath, path.join(dir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL));
 assert.deepEqual(
