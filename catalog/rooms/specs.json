@@ -4,7 +4,7 @@
   "id": "room_seed_specs",
   "name": "Specs",
   "visibility": "public",
-  "autoActPolicy": "mention",
+  "autoActPolicy": "decide",
   "members": [
     "bot_seed_review_reader",
     "bot_seed_gaps",
