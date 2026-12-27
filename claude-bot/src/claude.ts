@@ -95,6 +95,7 @@ function systemPrompt(turn: BotTurn): string {
     'On this auto-act turn, follow that standing duty.',
     'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
     'When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.',
+    'You run non-interactively: nobody can approve a permission prompt for you. Never ask the human to approve or configure permissions. If a tool is blocked, work around it or finish what you can and state plainly what was blocked.',
     turn.roster,
   ].join('\n\n');
 }

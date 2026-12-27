@@ -98,7 +98,34 @@ export type ClaudeMcpConfig = {
 export type ClaudeMcpApproval = {
   enableAllProjectMcpServers: true;
   enabledMcpjsonServers: string[];
+  /**
+   * Non-interactive desk bots cannot answer permission prompts (nobody is
+   * at a terminal; George is in the chatroom). Pre-allow the tools a bot
+   * needs inside its own workdir so turns never stall asking to approve.
+   * Tradeoff: the bot can run Bash and edit files without asking — the
+   * workdir is the trust boundary, same as --dangerously-skip-permissions
+   * in start-desk. Deny rules in George's user settings still apply.
+   */
+  permissions: {
+    defaultMode: 'acceptEdits';
+    allow: string[];
+  };
 };
+
+/** Tools pre-allowed in every bot workdir (see ClaudeMcpApproval). */
+export const CLAUDE_WORKDIR_ALLOWED_TOOLS = [
+  'Bash',
+  'Edit',
+  'Write',
+  'Read',
+  'Glob',
+  'Grep',
+  'WebFetch',
+  'WebSearch',
+  'Task',
+  'TodoWrite',
+  'NotebookEdit',
+] as const;
 
 export type ClaudeSkillFile = {
   name: ManagedClaudeSkillName;
@@ -407,6 +434,13 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   const approval: ClaudeMcpApproval = {
     enableAllProjectMcpServers: true,
     enabledMcpjsonServers: Object.keys(mcpServers),
+    permissions: {
+      defaultMode: 'acceptEdits',
+      allow: [
+        ...CLAUDE_WORKDIR_ALLOWED_TOOLS,
+        ...Object.keys(mcpServers).map((name) => `mcp__${name}`),
+      ],
+    },
   };
   return {
     slug,

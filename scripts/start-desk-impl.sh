@@ -205,7 +205,7 @@ while IFS=$'\t' read -r kind token room slug key name; do
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
-        CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
+        CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
         npx tsx "$DESK/claude-bot/src/index.ts"
       ;;
     curatao)
@@ -215,7 +215,7 @@ while IFS=$'\t' read -r kind token room slug key name; do
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
-        CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}" \
+        CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
         npx tsx "$DESK/curatao-bot/src/index.ts"
       ;;
     watcher)
