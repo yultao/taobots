@@ -11,6 +11,5 @@
     "bot_seed_critic",
     "bot_seed_analyst",
     "bot_seed_exportao"
-  ],
-  "autoExport": true
+  ]
 }

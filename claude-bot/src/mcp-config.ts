@@ -274,10 +274,8 @@ const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   gaps: [READ_TEXT],
   conflict: [READ_TEXT, READ_THE_PRODUCT],
   design_reader: [READ_TEXT, SPLIT_LONG_TEXT],
-  design_questioner: [READ_TEXT],
   design_commenter: [READ_TEXT],
   pulls_reader: [READ_TEXT, SPLIT_LONG_TEXT],
-  pulls_questioner: [READ_TEXT],
   pulls_commenter: [READ_TEXT],
 };
 

@@ -4,6 +4,7 @@ order: 7
 id: bot_seed_teacher
 name: "Teacher"
 autoAct: mention
+runtime: openai
 capabilities:
   - "correct English"
   - "explain English-speaking culture"

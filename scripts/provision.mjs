@@ -58,6 +58,8 @@ if (username.length < 2 || password.length < 4) {
   process.exit(1);
 }
 
+const RUNTIMES = ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao'];
+
 function parseBotFile(file) {
   const raw = readFileSync(file, 'utf8');
   const match = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -82,12 +84,22 @@ function parseBotFile(file) {
       fields[key] = /^\d+$/.test(value.trim()) ? Number(value.trim()) : unquote(value.trim());
     }
   }
+  // Runtime is catalog-owned: start-desk derives each bot's process,
+  // room (from room membership), and slug (from the catalog id) from
+  // the catalog, so a missing or unknown runtime fails here, before
+  // anything is provisioned or launched.
+  if (!RUNTIMES.includes(fields.runtime)) {
+    throw new Error(
+      `${file}: runtime must be one of ${RUNTIMES.join('|')}, got ${fields.runtime ?? '(missing)'}`,
+    );
+  }
   return {
     key: fields.key,
     order: fields.order,
     catalogId: fields.id,
     name: fields.name,
     autoAct: fields.autoAct,
+    runtime: fields.runtime,
     ...(typeof fields.model === 'string' && fields.model.trim()
       ? { model: fields.model.trim() }
       : {}),
@@ -354,6 +366,7 @@ try {
       name: spec.name,
       token: botToken,
       autoAct: spec.autoAct,
+      runtime: spec.runtime,
       ...(spec.model ? { model: spec.model } : {}),
     };
     spec.live = live;
@@ -469,7 +482,6 @@ try {
             name: spec.name,
             visibility: spec.visibility,
             autoActPolicy: spec.flowId ? 'mention' : spec.autoActPolicy,
-            ...(typeof spec.autoExport === 'boolean' ? { autoExport: spec.autoExport } : {}),
           },
         });
         if (created.status !== 201) {
@@ -502,9 +514,9 @@ try {
     }
 
     // Flow assignment is reconciled (it breaks when flows/bots are
-    // recreated), and visibility follows the catalog; policy and
-    // autoExport on an existing room are the owner's settings and
-    // are left alone.
+    // recreated), and visibility follows the catalog; policy on an
+    // existing room is the owner's setting and is left alone. Room
+    // export is Exportao's job (a room member), not a room setting.
     const wantedFlowId = spec.flowId ? idMap[spec.flowId] : null;
     const patch = {};
     if (spec.visibility && live.visibility !== spec.visibility) {

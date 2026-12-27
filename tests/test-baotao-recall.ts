@@ -3,7 +3,7 @@
  * and Robotao + real openai-bot process + mock agentao endpoint.
  * Proves the bot sends model "projects" to the configured base URL with
  * the recall duty as system prompt, answers in Robotao without an
- * @mention (autoAct=always, room decide), and the segment auto-exports.
+ * @mention (autoAct=always, room decide).
  * Real agentao on the Mac is not covered here.
  * Run from the taobots repo with a sibling chatao checkout:
  *   CHATAO_ROOT=../chatao npx tsx tests/test-baotao-recall.ts
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,6 @@ const deskRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const root = process.env.CHATAO_ROOT?.trim() || path.resolve(deskRoot, '../chatao');
 const tsx = path.join(root, 'node_modules', '.bin', 'tsx');
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-baotao-'));
-const exportDir = path.join(dir, 'exports');
 const adminUser = 'deskadmin';
 const adminPass = 'desk-admin-pass';
 
@@ -130,9 +129,7 @@ try {
     HOST: '127.0.0.1',
     PORT: String(serverPort),
     CHATAO_DB: path.join(dir, 't.sqlite'),
-    CHATAO_EXPORT_DIR: exportDir,
     CHATAO_CONFIG: path.join(dir, 'no-config.json'),
-    CHATAO_AUTO_EXPORT_DEBOUNCE_MS: '200',
     CHATAO_SEED: '0',
     CHATAO_ADMIN_USERNAME: adminUser,
     CHATAO_ADMIN_PASSWORD: adminPass,
@@ -172,7 +169,7 @@ try {
   const createdRoom = await api('/api/rooms', {
     method: 'POST',
     token: sessionToken,
-    body: { name: 'Robotao', visibility: 'public', autoActPolicy: 'decide', autoExport: true },
+    body: { name: 'Robotao', visibility: 'public', autoActPolicy: 'decide' },
   });
   assert.equal(createdRoom.status, 201, `create room failed: ${JSON.stringify(createdRoom.json)}`);
   const room = createdRoom.json.room as { id: string };
@@ -228,19 +225,9 @@ try {
   const user = baotaoRequest.messages?.find((m) => m.role === 'user')?.content ?? '';
   assert.match(user, /What did we decide about auto-export\?/);
 
-  await waitFor('Robotao segment auto-export', () => {
-    try {
-      return readdirSync(path.join(exportDir, '_inbox')).some((f) => {
-        const md = readFileSync(path.join(exportDir, '_inbox', f), 'utf8');
-        return md.includes(CANNED) && /^classification: null$/m.test(md);
-      });
-    } catch {
-      return false;
-    }
-  });
   assert.ok(
     chatRequests.every((r) => r.stream),
-    'server made no non-streaming (classifier) model call',
+    'server made no non-streaming model call',
   );
 } finally {
   for (const child of children) child.kill('SIGTERM');

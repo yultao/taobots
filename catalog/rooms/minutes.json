@@ -11,6 +11,5 @@
     "bot_seed_minutes_translator",
     "bot_seed_watcher",
     "bot_seed_exportao"
-  ],
-  "autoExport": true
+  ]
 }

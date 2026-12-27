@@ -4,6 +4,7 @@ order: 40
 id: bot_seed_watcher
 name: "Watcher"
 autoAct: mention
+runtime: watcher
 capabilities:
   - "screenshot watch"
   - "screenshot handoff"
@@ -21,5 +22,3 @@ Duty. Watch and hand off with that structured @Reader mention. Already-handed-of
 Room interaction (Minutes)
 
 * Speak when mentioned (status) or when a screenshot batch is ready (hint + @Reader).
-* Never post blank-only replies or text that only describes empty lines.
-* A peer @ copies `@Name (id=… kind=bot)` from the room roster. id and kind are required. Bare `@Name` does not wake a peer.

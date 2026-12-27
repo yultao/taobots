@@ -5,7 +5,7 @@
  * Run: npm test -w @taobots/exportao-bot
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,10 +26,6 @@ assert.doesNotMatch(exportaoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/expo
 assert.doesNotMatch(exportaoSrc, /Curatao|taobot_curatao|resolveArchiveDir/);
 
 const desk = path.resolve(root, '..');
-const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as {
-  exportao: string[];
-  roomForBot: Record<string, string>;
-};
 const rooms = readdirSync(path.join(desk, 'catalog/rooms'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => JSON.parse(readFileSync(path.join(desk, 'catalog/rooms', f), 'utf8')) as {
@@ -42,15 +38,16 @@ const exportaoBots = readdirSync(path.join(desk, 'catalog/bots'))
     const raw = readFileSync(path.join(desk, 'catalog/bots', f), 'utf8');
     const id = raw.match(/^id: (\S+)/m)?.[1];
     const key = raw.match(/^key: (\S+)/m)?.[1];
-    return { id, key, file: f };
+    const runtime = raw.match(/^runtime: (\S+)/m)?.[1];
+    return { id, key, runtime, file: f };
   });
-const exportRooms = new Set(['specs', 'design', 'pulls', 'devs', 'minutes']);
-assert.deepEqual(launch.exportao, ['exportao'], 'launch.json starts one Exportao');
-assert.equal(launch.roomForBot.exportao, undefined, 'Exportao is not mapped to one room');
+const exportRooms = new Set(['specs', 'design', 'pulls', 'devs', 'minutes', 'salon']);
+assert.equal(existsSync(path.join(desk, 'scripts/launch.json')), false, 'no launch.json');
 assert.equal(exportaoBots.length, 1, 'one Exportao catalog bot');
 assert.equal(exportaoBots[0]?.key, 'exportao');
 assert.equal(exportaoBots[0]?.id, 'bot_seed_exportao');
 assert.equal(exportaoBots[0]?.file, 'exportao.md');
+assert.equal(exportaoBots[0]?.runtime, 'exportao', 'catalog runtime launches the one Exportao');
 for (const room of rooms) {
   const hasExportao = room.members.includes('bot_seed_exportao');
   const leftover = room.members.filter((id) => id.startsWith('bot_seed_exportao_'));

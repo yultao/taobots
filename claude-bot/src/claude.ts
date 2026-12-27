@@ -94,6 +94,10 @@ function systemPrompt(turn: BotTurn): string {
     turn.duty,
     'On this auto-act turn, follow that standing duty.',
     'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
+    // Generic room protocol, hoisted out of every catalog duty.
+    'Room protocol: the protocol wakes you — on a structured @mention, on human messages your duty says wake you, or on later human messages in a thread with you until that human @-mentions someone else. A peer message without @ does not wake you and does not continue a thread. The message that woke you is your input for this turn; earlier messages are context only, and the current round is what came after your own last message.',
+    'Speak when you have your role’s result; do not pad with status, plans, or “still working” narration, and never skip a required output. Never post blank-only replies, text that only describes empty lines, or placeholder text like “<blank line>”. When your post for this turn is done, stop: do not keep posting without new human or @ input.',
+    'Learn other bots only from the current room roster and their capabilities. When your duty calls for @-mentioning a peer, copy `@Name (id=… kind=bot)` from the roster — id and kind are required, and a bare `@Name` does not wake a peer. When you need a judgment you do not own, @-mention the bot whose capabilities match it, unless your duty says not to @ anyone. No turn order. Stay in your role; do not take over another role’s judgment or deliverable.',
     'When you quote another bot, strip the @ token from the quote and use the bare name. A copied token wakes that bot again, even inside a quote.',
     'You run non-interactively: nobody can approve a permission prompt for you. Never ask the human to approve or configure permissions. If a tool is blocked, work around it or finish what you can and state plainly what was blocked.',
     turn.roster,

@@ -1,13 +1,13 @@
 # Exportao bot (`@taobots/exportao-bot`)
 
-Room export with no model. One Exportao joins Specs, Design, Pulls, Devs, and Minutes, watches those rooms' durable messages, and when a human-ask segment finishes writes the same verbatim Markdown the Chatao server auto-export writes, into this bot's work directory.
+Room export with no model. One Exportao joins Specs, Design, Pulls, Devs, Minutes, and Salon, watches those rooms' durable messages, and when a human-ask segment finishes writes verbatim Markdown of that segment into this bot's work directory. Export is this bot's job, not a server room setting.
 
 Layout:
 
 - `src/index.ts` — startup line and `start()`
 - `src/exportao.ts` — room watch and Markdown write
 
-The desk launches one Exportao. Seating is the catalog room members plus `scripts/launch.json`. The process joins its memberships and does not export Glass or any other room.
+The desk launches one Exportao from its catalog `runtime: exportao` frontmatter. Seating is the catalog room members. The process joins its memberships and does not export Glass or any other room.
 
 Exportao does not read `CHATAO_EXPORT_DIR`, `CHATAO_CONFIG`, or `~/.chatao/config.json`.
 

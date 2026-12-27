@@ -7,6 +7,5 @@
   "autoActPolicy": "decide",
   "members": [
     "bot_seed_tutor"
-  ],
-  "autoExport": true
+  ]
 }

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,19 +12,66 @@ import { fileURLToPath } from 'node:url';
 
 const desk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const startDesk = path.join(desk, 'scripts/start-desk.sh');
-const launch = JSON.parse(readFileSync(path.join(desk, 'scripts/launch.json'), 'utf8')) as Record<string, unknown> & {
-  openai: string[]; baotao: string[]; claude: string[]; curatao: string[]; watcher: string[]; exportao: string[];
-  roomForBot: Record<string, string>;
-};
-const botKeys = [...launch.openai, ...launch.baotao, ...launch.claude, ...launch.curatao, ...launch.watcher, ...launch.exportao];
+// Launch list is catalog-derived: runtime in bot frontmatter, room
+// from room membership. No launch.json.
+const catalogBots = readdirSync(path.join(desk, 'catalog/bots'))
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => {
+    const raw = readFileSync(path.join(desk, 'catalog/bots', file), 'utf8');
+    const front = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+    const field = (name: string) => front.match(new RegExp(`^${name}:\\s*(.+)$`, 'm'))?.[1]?.trim();
+    return { file, key: field('key'), id: field('id'), runtime: field('runtime'), duty: raw };
+  });
+const catalogRooms = readdirSync(path.join(desk, 'catalog/rooms'))
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => JSON.parse(readFileSync(path.join(desk, 'catalog/rooms', file), 'utf8')) as {
+    key: string; members: string[];
+  });
+const botKeys = catalogBots.map((bot) => bot.key);
 // start-desk.sh is a tiny executable shim; the logic lives in the impl.
 const startSrc = readFileSync(path.join(desk, 'scripts/start-desk-impl.sh'), 'utf8');
 const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf8');
 assert.match(provisionSrc, /source of truth/);
 assert.match(provisionSrc, /\/api\/bots\/\$\{botId\}\/tokens/);
 assert.doesNotMatch(provisionSrc, /exportao-\*|leftover/);
-assert.deepEqual(launch.exportao, ['exportao']);
-assert.equal(launch.roomForBot.exportao, undefined);
+assert.equal(existsSync(path.join(desk, 'scripts/launch.json')), false, 'no launch.json');
+for (const bot of catalogBots) {
+  assert.ok(bot.key && bot.id, `${bot.file} has key and id`);
+  assert.ok(
+    ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao'].includes(bot.runtime ?? ''),
+    `${bot.file} runtime is a known launch group`,
+  );
+  assert.doesNotMatch(bot.duty, /questioner/i, `${bot.file} has no questioner`);
+  // Generic room protocol lives in the runtime system prompts, not duties.
+  assert.doesNotMatch(bot.duty, /Protocol wakes you|A peer @ copies|Never post blank-only/, bot.file);
+}
+assert.deepEqual(
+  catalogBots.filter((bot) => bot.runtime === 'exportao').map((bot) => bot.key),
+  ['exportao'],
+  'one Exportao, launched from its catalog runtime',
+);
+for (const room of catalogRooms) {
+  assert.equal('autoExport' in room, false, `${room.key} has no autoExport field`);
+  for (const member of room.members) {
+    assert.ok(catalogBots.some((bot) => bot.id === member), `${room.key} member ${member} is a catalog bot`);
+  }
+}
+for (const bot of catalogBots) {
+  const rooms = catalogRooms.filter((room) => room.members.includes(bot.id ?? ''));
+  if (bot.runtime === 'exportao') {
+    assert.ok(rooms.length > 1, 'Exportao sits in several rooms, not one launch room');
+  } else {
+    assert.equal(rooms.length, 1, `${bot.key} derives exactly one room from membership`);
+  }
+}
+for (const runtimeSrc of ['claude-bot/src/claude.ts', 'openai-bot/src/openai.ts']) {
+  const src = readFileSync(path.join(desk, runtimeSrc), 'utf8');
+  assert.match(src, /Room protocol: the protocol wakes you/, runtimeSrc);
+  assert.match(src, /@Name \(id=… kind=bot\)/, runtimeSrc);
+  assert.match(src, /Never post blank-only replies/, runtimeSrc);
+  assert.match(src, /When your post for this turn is done, stop/, runtimeSrc);
+  assert.match(src, /strip the @ token from the quote/, runtimeSrc);
+}
 assert.match(startSrc, /health check/);
 assert.match(startSrc, /reconcile desk-state\.json against server/);
 assert.doesNotMatch(startSrc, /started bot/);
@@ -137,7 +184,6 @@ async function startMockApi() {
         name: body.name,
         visibility: body.visibility ?? 'public',
         autoActPolicy: body.autoActPolicy ?? 'mention',
-        autoExport: body.autoExport ?? false,
         flowId: null as string | null,
       };
       store.rooms.push(room);

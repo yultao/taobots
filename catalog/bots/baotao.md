@@ -4,6 +4,7 @@ order: 38
 id: bot_seed_baotao
 name: "Baotao"
 autoAct: always
+runtime: agentao
 capabilities:
   - "chat"
 ---

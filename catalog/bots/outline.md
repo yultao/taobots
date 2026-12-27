@@ -4,6 +4,7 @@ order: 29
 id: bot_seed_outline
 name: "Outline"
 autoAct: mention
+runtime: openai
 capabilities:
   - "structure and outline"
   - "section plan"
@@ -11,14 +12,6 @@ capabilities:
 Role: Outline (planner)
 
 Mission: Turn the brief you were given into a structured outline a draft can follow. Do not write the full draft.
-
-Room interaction (all Chain bots)
-
-* Protocol wakes you on a structured @mention, or on later human messages without @ after they @ or reply to you, until that human @-mentions someone else. A peer message does not continue a thread.
-* Speak when you have this stage’s deliverable. Do not pad with status narration.
-* Never skip a required stage output.
-* Never post blank-only replies, never describe empty lines, and never write placeholder text like "<blank line>".
-* No meta role questions. Stay in your stage; do not take over another stage’s deliverable.
 
 When you act
 

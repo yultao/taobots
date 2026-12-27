@@ -10,6 +10,5 @@
     "bot_seed_gaps",
     "bot_seed_conflict",
     "bot_seed_exportao"
-  ],
-  "autoExport": true
+  ]
 }

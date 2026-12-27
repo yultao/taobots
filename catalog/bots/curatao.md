@@ -4,6 +4,7 @@ order: 39
 id: bot_seed_curatao
 name: "Curatao"
 autoAct: mention
+runtime: curatao
 capabilities:
   - "archive curation and classification of auto-exported segments"
 ---

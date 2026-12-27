@@ -8,16 +8,15 @@ The public server keeps register, login, create bot, create room, invite, and fl
 
 | Path | Role |
 | --- | --- |
-| `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. |
+| `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. Each bot's `runtime:` frontmatter (`openai`, `agentao`, `claude`, `curatao`, `watcher`, `exportao`) says which process start-desk launches; its room derives from catalog room membership and its workdir slug from the catalog id. |
 | `scripts/provision.mjs` | Login or register, then reconcile the desk against the server (the DB is the source of truth; `desk-state.json` is only an id/token cache). Creates or adopts bots/flows/rooms as needed and rewrites the cache. |
 | `.env.example` | Desk env template. Copy to gitignored `.env` in this repo. |
 | `scripts/start-desk.sh` | Runs provision when needed, then starts the desk bots. Loads `$TAOBOTS_ROOT/.env`. |
-| `scripts/launch.json` | Which runtime starts each catalog bot. |
 | `claude-bot` | Local Claude Code runtime (`@taobots/claude-bot`). `src/index.ts` starts the bot; `src/claude.ts` calls Claude Code. |
 | `openai-bot` | Local OpenAI-compatible stream runtime (`@taobots/openai-bot`). `src/index.ts` starts the bot; `src/openai.ts` calls the OpenAI-compatible API. |
 | `watcher-bot` | Minutes screenshot intake. |
 | `curatao-bot` | Mention-only archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
-| `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, and Minutes. Watches those rooms and writes segment Markdown into this bot's work directory. No model. |
+| `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, Minutes, and Salon. Watches those rooms and writes segment Markdown into this bot's work directory. No model. Export is Exportao's job, not a room setting. |
 
 Per-bot model: the DB bot definition owns it — edit in the bot detail dialog (empty = default), applied next turn without restart. Optional `model: <name>` in `catalog/bots/*.md` frontmatter only seeds the DB value when provision creates the bot; existing bots are never overwritten. Precedence per turn: DB model > catalog seed env (`CHATAO_BOT_MODEL`) > group env (`ANTHROPIC_MODEL`/`OPENAI_MODEL`) > default (Claude: no `--model` flag, CLI default; bot registers `default`, never a guessed name).
 
@@ -71,6 +70,6 @@ Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, defaul
 - `GET /api/bots`, `GET /api/rooms`, `GET /api/flows` to validate the cache against the server
 - `POST /api/bots` for missing bots, `POST /api/bots/:id/tokens` to mint a token for a kept or adopted bot whose token is not in the cache, then `PATCH /api/bots/:id` so duties name the live bot ids
 - `POST /api/flows` with graph node ids remapped to those live ids, `PATCH /api/flows/:id` when a surviving flow's graph names dead bots
-- `POST /api/rooms` for missing rooms (catalog rooms set `autoExport: true`; the public server default is off)
+- `POST /api/rooms` for missing rooms
 - `POST /api/rooms/:id/bots` for each missing member
 - `PATCH /api/rooms/:id` to assign a flow

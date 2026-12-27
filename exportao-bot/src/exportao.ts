@@ -1,7 +1,7 @@
 /**
  * Exportao: watch durable messages in the rooms this bot belongs to and
- * write each completed human-ask segment as the same verbatim Markdown the
- * Chatao server auto-export writes, into this bot's work directory.
+ * write each completed human-ask segment as verbatim Markdown into this
+ * bot's work directory. Export is this bot's job, not a room setting.
  *
  * No model. Joins only membership rooms. Other rooms are ignored.
  * Does not read the Chatao export path.
