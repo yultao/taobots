@@ -75,7 +75,7 @@ for (const runtimeSrc of ['claude-bot/src/claude.ts', 'openai-bot/src/openai.ts'
 assert.match(startSrc, /health check/);
 assert.match(startSrc, /reconcile desk-state\.json against server/);
 assert.doesNotMatch(startSrc, /started bot/);
-assert.match(startSrc, /READY —/);
+assert.match(startSrc, /READY -/);
 assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
 assert.match(startSrc, /TAOBOTS_ROOT/);
@@ -277,7 +277,7 @@ function waitReady(child: ChildProcess): Promise<string> {
     const timer = setTimeout(() => reject(new Error(`timeout\n${output}`)), 30000);
     const onData = (chunk: Buffer | string) => {
       output += chunk.toString();
-      if (/READY — \d+ desk bots started/.test(output)) {
+      if (/READY - \d+ desk bots started/.test(output)) {
         clearTimeout(timer);
         resolve(output);
       }
@@ -285,7 +285,7 @@ function waitReady(child: ChildProcess): Promise<string> {
     child.stdout?.on('data', onData);
     child.stderr?.on('data', onData);
     child.on('exit', (code) => {
-      if (!/READY — \d+ desk bots started/.test(output)) {
+      if (!/READY - \d+ desk bots started/.test(output)) {
         clearTimeout(timer);
         reject(new Error(`exit ${code}\n${output}`));
       }
@@ -366,7 +366,7 @@ async function main() {
       (firstStartupLines.find((line) => line.includes('[exportao-bot]')) ?? '').includes('baseURL='),
       false,
     );
-    assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
+    assert.match(firstOut, new RegExp(`READY - ${botKeys.length} desk bots started`));
     // Bot logs live in each bot's own workdir, not a central logs dir.
     assert.equal(existsSync(path.join(work, 'taobots', 'taobot_grammar', 'logs', 'bot.log')), true);
     assert.equal(existsSync(path.join(work, 'taobots', 'taobot_product', 'logs', 'bot.log')), true);
@@ -385,7 +385,7 @@ async function main() {
       /start-desk: \[(openai-bot|claude-bot|curatao-bot|watcher-bot|exportao-bot)\] name=/.test(line),
     );
     assert.equal(reuseStartupLines.length, botKeys.length);
-    assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
+    assert.match(reuseOut, new RegExp(`READY - ${botKeys.length} desk bots started`));
     assert.equal(reuseOut.includes('bot-secret-token-'), false);
 
     writeFileSync(
