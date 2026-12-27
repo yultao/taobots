@@ -358,7 +358,7 @@ function serverHttpUrl(): string {
 function instance(): Watcher {
   if (watcher) return watcher;
   const workdir = resolveWorkdir();
-  screenshotDir = resolveScreenshotDir({ workdir });
+  screenshotDir = resolveScreenshotDir(workdir);
   const roomId = process.env.CHATAO_ROOM_ID?.trim();
   if (!roomId) {
     throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
@@ -397,8 +397,7 @@ function statusText(): string {
       `1s quiet-period batching, handing new screenshots to Reader in Minutes.`,
     `Pending screenshots: ${active.pendingCount()}. Batches handed off this run: ${active.postedThisRun}.`,
     `Last action: ${active.lastAction}.`,
-    'Configure the folder with `screenshotDir` in ~/.chatao/config.json or CHATAO_SCREENSHOT_DIR; ' +
-      'unconfigured it is the bot workdir screenshots/ subfolder.',
+    'Drop screenshots into that folder; it is always the bot workdir screenshots/ subfolder.',
   ].join('\n');
 }
 
@@ -415,7 +414,7 @@ async function connectPoster(): Promise<void> {
     botToken,
     runtime: {
       implementation: 'watcher-bot',
-      params: { screenshotDir: screenshotDir || resolveScreenshotDir({ workdir: resolveWorkdir() }) },
+      params: { screenshotDir: screenshotDir || resolveScreenshotDir(resolveWorkdir()) },
     },
     roomIds: [roomId],
   });

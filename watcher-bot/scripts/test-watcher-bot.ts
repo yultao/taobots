@@ -133,36 +133,7 @@ assert.equal(watcher.pendingCount(), 0);
 assert.equal(posted.length, 3);
 assert.deepEqual(posted[2]!.attachmentIds, ['att_e.png']);
 
-// Screenshot-dir resolution: env > config.json > workdir/screenshots.
-const home = path.join(dir, 'home');
-mkdirSync(path.join(home, '.chatao'), { recursive: true });
-assert.equal(
-  resolveScreenshotDir({ env: {}, homeDir: home, workdir }),
-  path.join(workdir, 'screenshots'),
-);
-writeFileSync(
-  path.join(home, '.chatao', 'config.json'),
-  JSON.stringify({ screenshotDir: '~/Screenshots/meetings' }),
-);
-assert.equal(
-  resolveScreenshotDir({ env: {}, homeDir: home, workdir }),
-  path.join(home, 'Screenshots', 'meetings'),
-);
-assert.equal(
-  resolveScreenshotDir({
-    env: { CHATAO_SCREENSHOT_DIR: '/tmp/shots' },
-    homeDir: home,
-    workdir,
-  }),
-  '/tmp/shots',
-);
-writeFileSync(
-  path.join(home, '.chatao', 'config.json'),
-  JSON.stringify({ screenshotDir: 42 }),
-);
-assert.throws(
-  () => resolveScreenshotDir({ env: {}, homeDir: home, workdir }),
-  /config\.json.*field "screenshotDir"/,
-);
+// Screenshot dir is always <workdir>/screenshots; env/config cannot move it.
+assert.equal(resolveScreenshotDir(workdir), path.join(workdir, 'screenshots'));
 
 console.log('watcher bot ok');
