@@ -63,7 +63,6 @@ fi
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
-LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
 LOG_FILES=()
 STARTED=0
@@ -107,11 +106,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Each bot logs inside its own workdir: $workdir/logs/bot.log
 start_bg() {
-  local name="$1"
+  local workdir="$1"
   shift
-  mkdir -p "$LOG_DIR"
-  local logfile="$LOG_DIR/${name}.log"
+  mkdir -p "$workdir/logs"
+  local logfile="$workdir/logs/bot.log"
   (
     cd "$DESK"
     "$@" >"$logfile" 2>&1
@@ -178,16 +178,17 @@ READER_ID="$(
 log "starting desk bots from $STATE"
 
 while IFS=$'\t' read -r kind token room slug key name; do
+  workdir="$TAOBOT_HOME/taobot_${slug}"
   case "$kind" in
     openai)
-      start_bg "taobot_${slug}" \
+      start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         npm start -w @taobots/openai-bot
       ;;
     baotao)
-      start_bg "taobot_${slug}" \
+      start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
@@ -198,9 +199,8 @@ while IFS=$'\t' read -r kind token room slug key name; do
         npm start -w @taobots/openai-bot
       ;;
     claude)
-      workdir="$TAOBOT_HOME/taobot_${slug}"
       write_mcp "$slug" "$workdir"
-      start_bg "taobot_${slug}" \
+      start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
@@ -209,9 +209,8 @@ while IFS=$'\t' read -r kind token room slug key name; do
         npx tsx "$DESK/claude-bot/src/index.ts"
       ;;
     curatao)
-      workdir="$TAOBOT_HOME/taobot_curatao"
       write_mcp "$slug" "$workdir"
-      start_bg "taobot_curatao" \
+      start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
@@ -220,9 +219,8 @@ while IFS=$'\t' read -r kind token room slug key name; do
         npx tsx "$DESK/curatao-bot/src/index.ts"
       ;;
     watcher)
-      workdir="$TAOBOT_HOME/taobot_watcher"
       mkdir -p "$workdir"
-      start_bg "taobot_watcher" \
+      start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
@@ -230,9 +228,8 @@ while IFS=$'\t' read -r kind token room slug key name; do
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
     exportao)
-      workdir="$TAOBOT_HOME/taobot_exportao"
       mkdir -p "$workdir"
-      start_bg "taobot_exportao" \
+      start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \

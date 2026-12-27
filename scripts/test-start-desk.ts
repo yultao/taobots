@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,8 @@ assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
 assert.match(startSrc, /CHATAO_BOT_NAME=/);
 assert.match(startSrc, /print_bot_startup_logs/);
+assert.doesNotMatch(startSrc, /LOG_DIR/);
+assert.match(startSrc, /\$workdir\/logs\/bot\.log/);
 assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot\|exportao-bot/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
@@ -319,6 +321,10 @@ async function main() {
       false,
     );
     assert.match(firstOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
+    // Bot logs live in each bot's own workdir, not a central logs dir.
+    assert.equal(existsSync(path.join(work, 'taobots', 'taobot_grammar', 'logs', 'bot.log')), true);
+    assert.equal(existsSync(path.join(work, 'taobots', 'taobot_product', 'logs', 'bot.log')), true);
+    assert.equal(existsSync(path.join(work, 'taobots', 'logs')), false);
     assert.equal(firstOut.includes('1234'), false);
     assert.equal(firstOut.includes('session-secret-token'), false);
     assert.equal(firstOut.includes('bot-secret-token-'), false);
