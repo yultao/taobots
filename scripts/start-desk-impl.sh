@@ -249,6 +249,23 @@ if (( STARTED == 0 )); then
   fail "no desk bots started"
 fi
 
+
+# Digestao nightly trigger: one @Digestao post in Robotao each evening
+# at DIGESTAO_TIME local (default 21:00). DIGESTAO=0 disables. Lives
+# and dies with the desk; no server cron, no catch-up after the time.
+if [[ "${DIGESTAO:-1}" != "0" ]]; then
+  digestao_workdir="$TAOBOT_HOME/taobot_digestao"
+  mkdir -p "$digestao_workdir/logs"
+  (
+    cd "$DESK"
+    env CHATAO_URL="$CHATAO_URL" DIGESTAO_TIME="${DIGESTAO_TIME:-21:00}" \
+      node "$DESK/scripts/digestao-schedule.mjs" \
+      >"$digestao_workdir/logs/schedule.log" 2>&1
+  ) &
+  PIDS+=("$!")
+  log "digestao nightly trigger at ${DIGESTAO_TIME:-21:00} (DIGESTAO=0 disables)"
+fi
+
 print_bot_startup_logs
 log "READY - ${STARTED} desk bots started"
 wait
