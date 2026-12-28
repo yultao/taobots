@@ -16,7 +16,7 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | `openai-bot` | Local OpenAI-compatible stream runtime (`@taobots/openai-bot`). `src/index.ts` starts the bot; `src/openai.ts` calls the OpenAI-compatible API. |
 | `watcher-bot` | Minutes screenshot intake. |
 | `curatao-bot` | Mention-only archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
-| `scripts/digestao-schedule.mjs` | Nightly Digestao trigger: start-desk launches it with the bots; at `DIGESTAO_TIME` (default 21:00 local, `DIGESTAO=0` disables) it posts one @Digestao message in Robotao. No server cron, no catch-up. |
+| `scripts/digestao-schedule.mjs` | Nightly Digestao trigger: start-desk launches it with the bots; at `DIGESTAO_TIME` (default 19:00 local, `DIGESTAO=0` disables) it posts one @Digestao message in Robotao. No server cron, no catch-up. |
 | `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, Minutes, and Salon. Watches those rooms and writes segment Markdown into this bot's work directory. No model. Export is Exportao's job, not a room setting. |
 
 Per-bot model: the DB bot definition owns it — edit in the bot detail dialog (empty = default), applied next turn without restart. Optional `model: <name>` in `catalog/bots/*.md` frontmatter only seeds the DB value when provision creates the bot; existing bots are never overwritten. Precedence per turn: DB model > catalog seed env (`CHATAO_BOT_MODEL`) > group env (`ANTHROPIC_MODEL`/`OPENAI_MODEL`) > default (Claude: no `--model` flag, CLI default; bot registers `default`, never a guessed name).

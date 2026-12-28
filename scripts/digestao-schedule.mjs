@@ -1,6 +1,6 @@
 // Digestao nightly trigger. No server cron: start-desk launches this
 // alongside the bots and it lives/dies with the desk. Each evening at
-// DIGESTAO_TIME (local HH:MM, default 21:00) it logs in as the desk
+// DIGESTAO_TIME (local HH:MM, default 19:00) it logs in as the desk
 // user and posts one @Digestao message in Robotao; Digestao (mention
 // bot) does the summarizing. DIGESTAO=0 in start-desk disables it.
 // No catch-up: if the desk starts after the time, the first digest is
@@ -62,7 +62,7 @@ export async function postDigestMention() {
 }
 
 async function main() {
-  const time = parseDigestTime(process.env.DIGESTAO_TIME || "21:00");
+  const time = parseDigestTime(process.env.DIGESTAO_TIME || "19:00");
   if (!time) {
     console.error("[digestao-schedule] bad DIGESTAO_TIME, want HH:MM");
     process.exit(1);
