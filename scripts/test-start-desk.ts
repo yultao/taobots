@@ -76,7 +76,11 @@ assert.match(startSrc, /health check/);
 assert.match(startSrc, /reconcile desk-state\.json against server/);
 assert.doesNotMatch(startSrc, /started bot/);
 assert.match(startSrc, /READY -/);
-assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
+assert.match(startSrc, /set_config CHATAO_URL "http:\/\/127\.0\.0\.1:8787"/);
+assert.match(startSrc, /set_config OPENAI_MODEL "qwen3"/);
+assert.match(startSrc, /set_config BAOTAO_OPENAI_MODEL "projects"/);
+assert.match(startSrc, /set_config PHOTAO_OPENAI_MODEL "photo"/);
+assert.doesNotMatch(startSrc, /:-(http|qwen|photo|projects|ollama)/, 'no hidden URL/model fallbacks in launch script');
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
 assert.match(startSrc, /TAOBOTS_ROOT/);
 assert.match(startSrc, /TAOBOTS_ENV_FILE="\$TAOBOTS_ROOT\/\.env"/);
@@ -97,7 +101,7 @@ assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/exportao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/photao-bot\/src\/index\.ts/);
-assert.match(startSrc, /PHOTAO_OPENAI_MODEL:-photo/);
+assert.match(startSrc, /OPENAI_MODEL="\$PHOTAO_OPENAI_MODEL"/);
 assert.match(startSrc, /PHOTAO_ROOT/);
 assert.match(startSrc, /\$DESK\/claude-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/scripts\/write-mcp-config\.ts/);
@@ -259,12 +263,12 @@ elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao-bot ]]; then
   [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && cred=ANTHROPIC_AUTH_TOKEN
   [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && cred=ANTHROPIC_API_KEY
   printf '[%s] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-http://127.0.0.1:11434}" "\${ANTHROPIC_MODEL:-qwen3}" "\$cred"
+    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-(unset)}" "\${ANTHROPIC_MODEL:-(unset)}" "\$cred"
 else
   cred=none
   [[ -n "\${OPENAI_API_KEY:-}" ]] && cred=OPENAI_API_KEY
   printf '[openai-bot] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}" "\${OPENAI_MODEL:-qwen3}" "\$cred"
+    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-(unset)}" "\${OPENAI_MODEL:-(unset)}" "\$cred"
 fi
 exec sleep 60
 `;
@@ -490,6 +494,7 @@ async function main() {
             CHATAO_URL: mock.url,
             CHATAO_DESK_STATE: statePath,
             CHATAO_USERNAME: 'admin',
+            CHATAO_DISPLAY_NAME: 'admin',
             CHATAO_PASSWORD: '1234',
             ...extraEnv,
           },

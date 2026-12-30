@@ -4,8 +4,10 @@
 # public chatao `scripts/start-all.sh` first.
 #
 #   bash scripts/start-desk.sh
-# Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_* when set,
-# otherwise local default admin / 1234.
+# Configuration: the config block below (after .env load) is the one
+# place desk URL/model values are set. Bot code has no defaults; a
+# required value missing from shell, .env, and that block fails fast
+# in the bot, naming the variable.
 #
 # CHATAO_ROOT  chatao checkout for protocol and SDK
 #              (default: ../chatao next to this repo)
@@ -14,14 +16,14 @@
 set -euo pipefail
 
 DESK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Standing paths, written here explicitly; shell/.env may override.
 TAOBOTS_ROOT="${TAOBOTS_ROOT:-$DESK}"
-if [[ -z "${CHATAO_ROOT:-}" ]]; then
-  if [[ ! -d "$DESK/../chatao" ]]; then
-    printf 'start-desk: %s\n' "CHATAO_ROOT is unset and $DESK/../chatao is not a directory" >&2
-    exit 1
-  fi
-  CHATAO_ROOT="$(cd "$DESK/../chatao" && pwd)"
+CHATAO_ROOT="${CHATAO_ROOT:-$DESK/../chatao}"
+if [[ ! -d "$CHATAO_ROOT" ]]; then
+  printf 'start-desk: %s\n' "CHATAO_ROOT=$CHATAO_ROOT is not a directory" >&2
+  exit 1
 fi
+CHATAO_ROOT="$(cd "$CHATAO_ROOT" && pwd)"
 
 log() { printf 'start-desk: %s\n' "$*"; }
 fail() { printf 'start-desk: %s\n' "$*" >&2; exit 1; }
@@ -60,19 +62,67 @@ else
   log "no env file at $TAOBOTS_ENV_FILE"
 fi
 
-CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
 PIDS=()
 LOG_FILES=()
 STARTED=0
+
+# --- Desk configuration ---------------------------------------------------
+# The one visible place each URL/model value is set. Shell and .env
+# values win; these assignments only fill names still unset or empty.
+# Edit a value here to change the desk's standing configuration.
+# ANTHROPIC_* are deliberately not set here: with a stored Claude Code
+# login they must stay unset so the login is used, and without one
+# they belong in .env (see .env.example) -- claude bots fail fast
+# naming any that are missing.
+set_config() {
+  local name="$1" value="$2"
+  if [[ -z "${!name:-}" ]]; then
+    printf -v "$name" '%s' "$value"
+    export "$name"
+  fi
+}
+set_config CHATAO_URL "http://127.0.0.1:8787"
+# OpenAI-compatible seats (grammar, concise, and the other openai bots).
+set_config OPENAI_BASE_URL "http://127.0.0.1:11434/v1"
+set_config OPENAI_MODEL "qwen3"
+set_config OPENAI_API_KEY "ollama"
+# Baotao -> agentao.
+set_config BAOTAO_OPENAI_BASE_URL "http://127.0.0.1:8325/v1"
+set_config BAOTAO_OPENAI_MODEL "projects"
+set_config BAOTAO_OPENAI_API_KEY "ollama"
+# Photao -> agentao photo model. Its key is its own, never Baotao's.
+set_config PHOTAO_OPENAI_BASE_URL "http://127.0.0.1:8325/v1"
+set_config PHOTAO_OPENAI_MODEL "photo"
+set_config PHOTAO_OPENAI_API_KEY "ollama"
+set_config PHOTAO_ROOT "$HOME/Workspaces/contextao/photos/originals"
+set_config PHOTAO_THUMBNAILS_ROOT "$HOME/Workspaces/contextao/photos/thumbnails"
+set_config DIGESTAO_TIME "19:00"
+# Claude seats + Curatao runner.
+set_config CLAUDE_BIN "claude"
+set_config CLAUDE_TIMEOUT_MS "600000"
+set_config CURATAO_CLAUDE_TIMEOUT_MS "180000"
+# Watcher / Exportao timing.
+set_config WATCHER_QUIET_MS "1000"
+set_config WATCHER_SCAN_MS "1000"
+set_config EXPORTAO_DEBOUNCE_MS "90000"
+# Desk login: CHATAO_USERNAME/PASSWORD, else CHATAO_ADMIN_*, else the
+# local desk pair written here.
 if [[ -z "${CHATAO_USERNAME:-}" ]]; then
-  CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
+  CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-}"
+fi
+if [[ -z "$CHATAO_USERNAME" ]]; then
+  CHATAO_USERNAME="admin"
 fi
 if [[ -z "${CHATAO_PASSWORD:-}" ]]; then
-  CHATAO_PASSWORD="${CHATAO_ADMIN_PASSWORD:-1234}"
+  CHATAO_PASSWORD="${CHATAO_ADMIN_PASSWORD:-}"
+fi
+if [[ -z "$CHATAO_PASSWORD" ]]; then
+  CHATAO_PASSWORD="1234"
 fi
 export CHATAO_USERNAME CHATAO_PASSWORD
+set_config CHATAO_DISPLAY_NAME "$CHATAO_USERNAME"
 
 log "health check ${CHATAO_URL}/api/health"
 if ! curl -sf "$CHATAO_URL/api/health" >/dev/null; then
@@ -88,7 +138,10 @@ if [[ "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
 else
   log "login/provision as ${CHATAO_USERNAME} (reconcile desk-state.json against server)"
 fi
-if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" node "$DESK/scripts/provision.mjs"; then
+if ! CHATAO_URL="$CHATAO_URL" CHATAO_USERNAME="$CHATAO_USERNAME" \
+  CHATAO_PASSWORD="$CHATAO_PASSWORD" CHATAO_DISPLAY_NAME="$CHATAO_DISPLAY_NAME" \
+  CHATAO_DESK_STATE="$STATE" \
+  node "$DESK/scripts/provision.mjs"; then
   fail "provision failed"
 fi
 
@@ -185,6 +238,8 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
+        OPENAI_BASE_URL="$OPENAI_BASE_URL" OPENAI_MODEL="$OPENAI_MODEL" \
+        OPENAI_API_KEY="$OPENAI_API_KEY" \
         npm start -w @taobots/openai-bot
       ;;
     agentao)
@@ -193,9 +248,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
-        OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
-        OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
-        OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}" \
+        OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
+        OPENAI_MODEL="$BAOTAO_OPENAI_MODEL" \
+        OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
         npm start -w @taobots/openai-bot
       ;;
     photao)
@@ -204,11 +259,11 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
-        OPENAI_BASE_URL="${PHOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
-        OPENAI_MODEL="${PHOTAO_OPENAI_MODEL:-photo}" \
-        OPENAI_API_KEY="${PHOTAO_OPENAI_API_KEY:-${BAOTAO_OPENAI_API_KEY:-ollama}}" \
-        PHOTAO_ROOT="${PHOTAO_ROOT:-$HOME/Workspaces/contextao/photos/originals}" \
-        PHOTAO_THUMBNAILS_ROOT="${PHOTAO_THUMBNAILS_ROOT:-}" \
+        OPENAI_BASE_URL="$PHOTAO_OPENAI_BASE_URL" \
+        OPENAI_MODEL="$PHOTAO_OPENAI_MODEL" \
+        OPENAI_API_KEY="$PHOTAO_OPENAI_API_KEY" \
+        PHOTAO_ROOT="$PHOTAO_ROOT" \
+        PHOTAO_THUMBNAILS_ROOT="$PHOTAO_THUMBNAILS_ROOT" \
         npx tsx "$DESK/photao-bot/src/index.ts"
       ;;
     claude)
@@ -217,6 +272,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CLAUDE_TIMEOUT_MS" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
         npx tsx "$DESK/claude-bot/src/index.ts"
@@ -227,6 +283,8 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
         CHATAO_URL="$CHATAO_URL" \
+        CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CURATAO_CLAUDE_TIMEOUT_MS" \
+        CURATAO_INPUT_DIR="$TAOBOT_HOME/taobot_exportao" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
         CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1 \
         npx tsx "$DESK/curatao-bot/src/index.ts"
@@ -237,6 +295,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
+        WATCHER_QUIET_MS="$WATCHER_QUIET_MS" WATCHER_SCAN_MS="$WATCHER_SCAN_MS" \
         CLAUDE_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
@@ -246,6 +305,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         env CHATAO_BOT_TOKEN="$token" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
+        EXPORTAO_DEBOUNCE_MS="$EXPORTAO_DEBOUNCE_MS" \
         CLAUDE_WORKDIR="$workdir" \
         npx tsx "$DESK/exportao-bot/src/index.ts"
       ;;
@@ -264,19 +324,20 @@ fi
 
 
 # Digestao nightly trigger: one @Digestao post in Robotao each evening
-# at DIGESTAO_TIME local (default 19:00). DIGESTAO=0 disables. Lives
+# at DIGESTAO_TIME local (config block above). DIGESTAO=0 disables. Lives
 # and dies with the desk; no server cron, no catch-up after the time.
 if [[ "${DIGESTAO:-1}" != "0" ]]; then
   digestao_workdir="$TAOBOT_HOME/taobot_digestao"
   mkdir -p "$digestao_workdir/logs"
   (
     cd "$DESK"
-    env CHATAO_URL="$CHATAO_URL" DIGESTAO_TIME="${DIGESTAO_TIME:-19:00}" \
+    env CHATAO_URL="$CHATAO_URL" CHATAO_USERNAME="$CHATAO_USERNAME" \
+      CHATAO_PASSWORD="$CHATAO_PASSWORD" DIGESTAO_TIME="$DIGESTAO_TIME" \
       node "$DESK/scripts/digestao-schedule.mjs" \
       >"$digestao_workdir/logs/schedule.log" 2>&1
   ) &
   PIDS+=("$!")
-  log "digestao nightly trigger at ${DIGESTAO_TIME:-19:00} (DIGESTAO=0 disables)"
+  log "digestao nightly trigger at $DIGESTAO_TIME (DIGESTAO=0 disables)"
 fi
 
 print_bot_startup_logs

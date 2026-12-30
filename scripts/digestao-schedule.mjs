@@ -1,6 +1,6 @@
 // Digestao nightly trigger. No server cron: start-desk launches this
 // alongside the bots and it lives/dies with the desk. Each evening at
-// DIGESTAO_TIME (local HH:MM, default 19:00) it logs in as the desk
+// DIGESTAO_TIME (local HH:MM, set by start-desk) it logs in as the desk
 // user and posts one @Digestao message in Robotao; Digestao (mention
 // bot) does the summarizing. DIGESTAO=0 in start-desk disables it.
 // No catch-up: if the desk starts after the time, the first digest is
@@ -21,10 +21,19 @@ export function nextDigestRun(now, time) {
   return next;
 }
 
-const base = (process.env.CHATAO_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
+function requiredEnv(name) {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(
+      `digestao-schedule config missing required env: ${name} (set in the launch script or .env; no defaults)`,
+    );
+  }
+  return value;
+}
+const base = () => requiredEnv("CHATAO_URL").replace(/\/$/, "");
 
 async function api(pathname, { token, method = "GET", body } = {}) {
-  const res = await fetch(`${base}${pathname}`, {
+  const res = await fetch(`${base()}${pathname}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -39,8 +48,8 @@ async function api(pathname, { token, method = "GET", body } = {}) {
 }
 
 export async function postDigestMention() {
-  const username = process.env.CHATAO_USERNAME || "admin";
-  const password = process.env.CHATAO_PASSWORD || "1234";
+  const username = requiredEnv("CHATAO_USERNAME");
+  const password = requiredEnv("CHATAO_PASSWORD");
   const { sessionToken } = await api("/api/auth/login", {
     method: "POST",
     body: { username, password },
@@ -62,7 +71,10 @@ export async function postDigestMention() {
 }
 
 async function main() {
-  const time = parseDigestTime(process.env.DIGESTAO_TIME || "19:00");
+  requiredEnv("CHATAO_URL");
+  requiredEnv("CHATAO_USERNAME");
+  requiredEnv("CHATAO_PASSWORD");
+  const time = parseDigestTime(requiredEnv("DIGESTAO_TIME"));
   if (!time) {
     console.error("[digestao-schedule] bad DIGESTAO_TIME, want HH:MM");
     process.exit(1);

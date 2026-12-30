@@ -59,9 +59,10 @@ for (const room of rooms) {
   }
 }
 const home = path.join(tmpdir(), 'exportao-home-unused');
-assert.equal(
-  resolveWorkdir({ env: {}, homeDir: home }),
-  path.join(home, 'Taobots', 'taobot_exportao'),
+assert.throws(
+  () => resolveWorkdir({ env: {}, homeDir: home }),
+  /CLAUDE_WORKDIR/,
+  'missing CLAUDE_WORKDIR fails fast, no default workdir',
 );
 assert.equal(
   resolveWorkdir({

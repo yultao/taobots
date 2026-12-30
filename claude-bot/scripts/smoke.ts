@@ -30,7 +30,12 @@ import {
   resolveClaudeBin,
 } from '../src/cli.js';
 
-const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
+const BASE = process.env.CHATAO_URL?.trim();
+if (!BASE) {
+  throw new Error(
+    'config missing required env: CHATAO_URL (set in the launch script or .env; no defaults)',
+  );
+}
 const WS_BASE = BASE.replace(/^http/, 'ws');
 
 async function api<T>(

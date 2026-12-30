@@ -27,9 +27,7 @@ import type { BotTurn } from '@chatao/sdk';
 import { ChataoBot } from '@chatao/sdk';
 import { uploadAttachmentFile } from '@chatao/sdk';
 import { resolveScreenshotDir, resolveWorkdir } from './screenshot-dir.js';
-export const DEFAULT_QUIET_MS = 1_000;
-export const DEFAULT_SCAN_MS = 1_000;
-const DEFAULT_SETTLE_MS = 500;
+const SETTLE_MS = 500;
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 /** Structured mention token; the server parses it into mentions[]. */
@@ -56,10 +54,9 @@ export interface WatcherOptions {
   upload: (file: ScreenshotFile) => Promise<string>;
   /** Post one message to Minutes. Throw = offline, batch stays pending. */
   post: (text: string, attachmentIds: string[]) => Promise<void>;
-  quietMs?: number;
-  scanMs?: number;
-  settleMs?: number;
-  processExisting?: boolean;
+  quietMs: number;
+  scanMs: number;
+  processExisting: boolean;
   now?: () => number;
   log?: (msg: string) => void;
 }
@@ -107,10 +104,10 @@ export class Watcher {
     this.workdir = opts.workdir;
     this.upload = opts.upload;
     this.post = opts.post;
-    this.quietMs = opts.quietMs ?? DEFAULT_QUIET_MS;
-    this.scanMs = opts.scanMs ?? DEFAULT_SCAN_MS;
-    this.settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
-    this.processExisting = opts.processExisting ?? false;
+    this.quietMs = opts.quietMs;
+    this.scanMs = opts.scanMs;
+    this.settleMs = SETTLE_MS;
+    this.processExisting = opts.processExisting;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[watcher] ${msg}`));
     this.loadLedger();
@@ -336,11 +333,16 @@ export class Watcher {
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = '';
 
-function envMs(name: string): number | undefined {
+function envMs(name: string): number {
   const raw = process.env[name]?.trim();
-  if (!raw) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+  const n = raw ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(
+      `config missing required env: ${name} ` +
+        '(non-negative milliseconds, set in the launch script or .env; no defaults)',
+    );
+  }
+  return n;
 }
 
 let watcher: Watcher | undefined;
@@ -349,10 +351,13 @@ let posterReady = false;
 let screenshotDir = '';
 
 function serverHttpUrl(): string {
-  return (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
-    /\/$/,
-    '',
-  );
+  const url = process.env.CHATAO_URL?.trim();
+  if (!url) {
+    throw new Error(
+      'config missing required env: CHATAO_URL (set in the launch script or .env; no defaults)',
+    );
+  }
+  return url.replace(/\/$/, '');
 }
 
 function instance(): Watcher {
@@ -363,13 +368,11 @@ function instance(): Watcher {
   if (!roomId) {
     throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
   }
-  const quietMs = envMs('WATCHER_QUIET_MS');
-  const scanMs = envMs('WATCHER_SCAN_MS');
   watcher = new Watcher({
     screenshotDir,
     workdir,
-    ...(quietMs !== undefined ? { quietMs } : {}),
-    ...(scanMs !== undefined ? { scanMs } : {}),
+    quietMs: envMs('WATCHER_QUIET_MS'),
+    scanMs: envMs('WATCHER_SCAN_MS'),
     processExisting: process.env.WATCHER_PROCESS_EXISTING === '1',
     upload: async (file) => {
       const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
@@ -402,10 +405,17 @@ function statusText(): string {
 }
 
 async function connectPoster(): Promise<void> {
+  if (poster) return;
   const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
-  if (!botToken || poster) return;
+  if (!botToken) {
+    throw new Error(
+      'config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
+    );
+  }
   const roomId = process.env.CHATAO_ROOM_ID?.trim();
-  if (!roomId) return;
+  if (!roomId) {
+    throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
+  }
   const httpUrl = serverHttpUrl();
   const wsUrl = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
   poster = new ChataoBot({
@@ -414,19 +424,13 @@ async function connectPoster(): Promise<void> {
     botToken,
     runtime: {
       implementation: 'watcher-bot',
-      params: { screenshotDir: screenshotDir || resolveScreenshotDir(resolveWorkdir()) },
+      params: { screenshotDir },
     },
     roomIds: [roomId],
   });
   poster.start();
-  try {
-    await poster.waitUntilConnected();
-    posterReady = true;
-  } catch (err) {
-    console.warn(
-      `[watcher] chat connect failed (${err instanceof Error ? err.message : String(err)}) — batches stay pending`,
-    );
-  }
+  await poster.waitUntilConnected();
+  posterReady = true;
 }
 
 /** When mentioned, reply with watcher status. Screenshot handoff is not a chat turn. */
@@ -442,9 +446,10 @@ export async function start(): Promise<void> {
     process.exit(1);
   }
   if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
-    console.warn(
-      '[watcher] CHATAO_BOT_TOKEN unset — watching, but batches stay pending until a token is set',
+    console.error(
+      '[watcher] config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
     );
+    process.exit(1);
   }
   const active = instance();
   await connectPoster();

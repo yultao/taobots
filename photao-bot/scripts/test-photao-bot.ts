@@ -113,16 +113,21 @@ assert.match(mixedReply, /Blocked 1 path\(s\) outside the photo root/);
 assert.ok(!mixedReply.includes('/etc/passwd.jpg'));
 assert.ok(mixedReply.split('\n').includes(`${THUMBS}/2026/sample/sample-city-night.jpg`));
 
-// Config defaults point at agentao's photo model and the archive.
-const config = photaoConfig({});
+// Config is required, no defaults: missing env fails fast naming it.
+assert.throws(
+  () => photaoConfig({}),
+  /OPENAI_BASE_URL, OPENAI_MODEL, PHOTAO_ROOT, PHOTAO_THUMBNAILS_ROOT/,
+);
+const config = photaoConfig({
+  OPENAI_BASE_URL: 'http://127.0.0.1:8325/v1',
+  OPENAI_MODEL: 'photo',
+  PHOTAO_ROOT: ROOT,
+  PHOTAO_THUMBNAILS_ROOT: THUMBS,
+});
 assert.equal(config.baseUrl, 'http://127.0.0.1:8325/v1');
 assert.equal(config.model, 'photo');
 assert.equal(config.root, ROOT);
 assert.equal(config.thumbnailsRoot, THUMBS);
-assert.equal(
-  photaoConfig({ PHOTAO_ROOT: '/data/photos/originals' }).thumbnailsRoot,
-  '/data/photos/thumbnails',
-);
 
 // Mention token is stripped from the question sent to agentao.
 assert.equal(

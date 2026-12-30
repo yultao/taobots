@@ -19,8 +19,6 @@ import {
 } from '@chatao/protocol';
 import { ChataoBot, listBotRooms } from '@chatao/sdk';
 
-export const DEFAULT_DEBOUNCE_MS = 90_000;
-export const DEFAULT_WORKDIR_NAME = 'taobot_exportao';
 
 export interface ExportaoRoom {
   id: string;
@@ -30,7 +28,7 @@ export interface ExportaoRoom {
 export interface ExportaoOptions {
   rooms: readonly ExportaoRoom[];
   workdir: string;
-  debounceMs?: number;
+  debounceMs: number;
   log?: (msg: string) => void;
 }
 
@@ -49,7 +47,7 @@ function expandPath(raw: string, homeDir: string): string {
   return path.resolve(raw);
 }
 
-/** Ledger and segment Markdown live here. */
+/** Ledger and segment Markdown live here: CLAUDE_WORKDIR, required. */
 export function resolveWorkdir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
@@ -57,8 +55,13 @@ export function resolveWorkdir(opts?: {
   const env = opts?.env ?? process.env;
   const homeDir = opts?.homeDir ?? os.homedir();
   const fromEnv = env.CLAUDE_WORKDIR?.trim();
-  if (fromEnv) return expandPath(fromEnv, homeDir);
-  return path.join(homeDir, 'Taobots', DEFAULT_WORKDIR_NAME);
+  if (!fromEnv) {
+    throw new Error(
+      'exportao-bot config missing required env: CLAUDE_WORKDIR ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return expandPath(fromEnv, homeDir);
 }
 
 function previewText(text: string, max = 72): string {
@@ -130,7 +133,7 @@ export class Exportao {
     if (opts.rooms.length === 0) throw new Error('Exportao needs at least one room');
     for (const room of opts.rooms) this.rooms.set(room.id, room.name);
     this.workdir = opts.workdir;
-    this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+    this.debounceMs = opts.debounceMs;
     this.log = opts.log ?? ((msg) => console.log(`[exportao] ${msg}`));
     this.loadLedger();
   }
@@ -321,11 +324,16 @@ export class Exportao {
   }
 }
 
-function envMs(name: string): number | undefined {
+function envMs(name: string): number {
   const raw = process.env[name]?.trim();
-  if (!raw) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+  const n = raw ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(
+      `config missing required env: ${name} ` +
+        '(non-negative milliseconds, set in the launch script or .env; no defaults)',
+    );
+  }
+  return n;
 }
 
 /** Join membership rooms and export their completed human-ask segments. */
@@ -335,19 +343,25 @@ export async function start(): Promise<void> {
     console.error('[exportao] CHATAO_BOT_TOKEN is required');
     process.exit(1);
   }
-  const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(/\/$/, '');
+  const chataoUrl = process.env.CHATAO_URL?.trim();
+  if (!chataoUrl) {
+    console.error(
+      '[exportao] config missing required env: CHATAO_URL (set in the launch script or .env; no defaults)',
+    );
+    process.exit(1);
+  }
+  const httpUrl = chataoUrl.replace(/\/$/, '');
   const memberships = await listBotRooms(httpUrl, token);
   if (memberships.length === 0) {
     console.error('[exportao] bot has no room memberships');
     process.exit(1);
   }
-  const debounceMs = envMs('EXPORTAO_DEBOUNCE_MS');
   const workdir = resolveWorkdir();
   fs.mkdirSync(workdir, { recursive: true });
   const exporter = new Exportao({
     rooms: memberships.map((room) => ({ id: room.id, name: room.name })),
     workdir,
-    ...(debounceMs !== undefined ? { debounceMs } : {}),
+    debounceMs: envMs('EXPORTAO_DEBOUNCE_MS'),
   });
 
   const roomIds = memberships.map((room) => room.id);

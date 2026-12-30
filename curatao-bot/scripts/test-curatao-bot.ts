@@ -50,7 +50,8 @@ const curataoSrc = readFileSync(
 assert.doesNotMatch(curataoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir|_inbox/);
 assert.doesNotMatch(curataoSrc, /fs\.watch|setInterval|CURATAO_SCAN_MS/);
 assert.doesNotMatch(curataoSrc, /CURATAO_SETTLE_MS|DEFAULT_SETTLE_MS|settleMs|settling/);
-assert.match(curataoIndex, /idle until a mention/);
+assert.match(curataoIndex, /CHATAO_BOT_TOKEN/);
+assert.doesNotMatch(curataoIndex, /idle until a mention/, 'no idle fallback without a token');
 assert.doesNotMatch(curataoIndex, /filing watcher only|watcher keeps filing/);
 const curataoDuty = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../../catalog/bots/curatao.md'),
@@ -112,6 +113,7 @@ function claudeEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     ...process.env,
     CLAUDE_BIN: fakeClaude,
     CLAUDE_WORKDIR: workdir,
+    CLAUDE_TIMEOUT_MS: '180000',
     ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
     ANTHROPIC_AUTH_TOKEN: 'ollama',
     ANTHROPIC_MODEL: 'qwen3',
@@ -302,7 +304,7 @@ try {
       ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
       ANTHROPIC_API_KEY: 'office-key',
       ANTHROPIC_AUTH_TOKEN: '',
-      ANTHROPIC_MODEL: '',
+      ANTHROPIC_MODEL: 'office-model',
     }),
     retryBaseMs: 1_000,
     now: () => nowMs,
@@ -313,13 +315,13 @@ try {
   assert.equal(results.find((r) => r.file === f7)?.outcome, 'filed');
   assert.match(
     readFileSync(path.join(outputDir, 'chatao', f7), 'utf8'),
-    / {2}model: claude-code\n {2}by: curatao$/m,
+    / {2}model: claude-code\/office-model\n {2}by: curatao$/m,
   );
   const anthropicCall = claudeRecords().at(-1)!;
   assert.ok(!anthropicCall.args.includes('--model'), 'office: no forced --model');
   assert.equal(anthropicCall.anthropicBaseUrl, 'https://api.anthropic.com');
 
-  // (8) Mock mode (CLAUDE_MOCK / claude missing) never files.
+  // (8) Explicit mock mode (CLAUDE_MOCK=1) never files.
   const mock = new Curatao({
     inputDir,
     outputDir,
@@ -345,12 +347,21 @@ try {
     path.join(home, '.chatao', 'config.json'),
     JSON.stringify({ exportDir: '~/exports/projects' }),
   );
-  assert.equal(
-    resolveOutputDir({ env: {}, homeDir: home }),
-    path.join(home, 'Taobots', 'taobot_curatao'),
+  assert.throws(
+    () => resolveOutputDir({ env: {}, homeDir: home }),
+    /CLAUDE_WORKDIR/,
+    'missing CLAUDE_WORKDIR fails fast, no default workdir',
+  );
+  assert.throws(
+    () => resolveInputDir({ env: {}, homeDir: home }),
+    /CURATAO_INPUT_DIR/,
+    'missing CURATAO_INPUT_DIR fails fast, no sibling derivation',
   );
   assert.equal(
-    resolveInputDir(resolveOutputDir({ env: {}, homeDir: home })),
+    resolveInputDir({
+      env: { CURATAO_INPUT_DIR: '~/Taobots/taobot_exportao' },
+      homeDir: home,
+    }),
     path.join(home, 'Taobots', 'taobot_exportao'),
   );
   assert.equal(
@@ -451,6 +462,8 @@ try {
   try {
     process.env.CLAUDE_BIN = fakeClaude;
     process.env.CLAUDE_WORKDIR = mentionOutput;
+    process.env.CLAUDE_TIMEOUT_MS = '180000';
+    process.env.CURATAO_INPUT_DIR = mentionInput;
     process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:11434';
     process.env.ANTHROPIC_AUTH_TOKEN = 'ollama';
     process.env.ANTHROPIC_MODEL = 'qwen3';

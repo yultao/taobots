@@ -1,20 +1,14 @@
 /**
  * OpenAI-compatible chat completions stream + offline mock.
  *
- * Env:
+ * Env (all required; set by the launch script or .env, no defaults):
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
- *   OPENAI_API_KEY   — API key for that base URL (optional for local Ollama)
+ *   OPENAI_API_KEY   — API key for that base URL (local Ollama: "ollama")
  *   OPENAI_MODEL     — group model name
  *   CHATAO_BOT_MODEL — per-bot model from the catalog; wins over OPENAI_MODEL
- *   OPENAI_MOCK=1    — force mock stream (offline)
+ *   OPENAI_MOCK=1    — force mock stream (offline; config not required)
  */
 import OpenAI from 'openai';
-
-/** Default OpenAI-compatible endpoint when OPENAI_BASE_URL is unset. */
-export const DEFAULT_OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1';
-export const DEFAULT_OPENAI_MODEL = 'qwen3';
-/** Placeholder the OpenAI client accepts when a local endpoint needs no key. */
-export const LOCAL_OPENAI_API_KEY = 'ollama';
 
 export type StreamDelta = {
   /** Incremental token/text chunk (may be empty on control frames). */
@@ -35,30 +29,40 @@ export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   model: string;
   forceMock: boolean;
 } {
-  const baseURL = env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL;
-  const model = env.CHATAO_BOT_MODEL?.trim() || env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
+  const baseURL = env.OPENAI_BASE_URL?.trim() || '';
+  const model = env.CHATAO_BOT_MODEL?.trim() || env.OPENAI_MODEL?.trim() || '';
   const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
-
+  if (!forceMock) {
+    const missing: string[] = [];
+    if (!baseURL) missing.push('OPENAI_BASE_URL');
+    if (!model) missing.push('OPENAI_MODEL');
+    if (!apiKey) missing.push('OPENAI_API_KEY');
+    if (missing.length) {
+      throw new Error(
+        `openai-bot config missing required env: ${missing.join(', ')} ` +
+          '(set in the launch script or .env; no defaults)',
+      );
+    }
+  }
   return {
     ...(apiKey ? { apiKey } : {}),
-    baseURL,
-    model,
+    baseURL: baseURL || '(mock)',
+    model: model || 'mock',
     forceMock,
   };
 }
 
-/** True when OPENAI_BASE_URL is unset or the local Ollama default. */
-export function isLocalDefaultOpenAiBaseUrl(baseURL: string): boolean {
-  return baseURL.replace(/\/+$/, '') === DEFAULT_OPENAI_BASE_URL;
-}
-
-/** Desk bot display name from start-desk, or a fallback when started by hand. */
-export function deskBotName(
-  fallback: string,
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return env.CHATAO_BOT_NAME?.trim() || fallback;
+/** Desk bot display name, set by start-desk from the catalog. Required. */
+export function deskBotName(env: NodeJS.ProcessEnv = process.env): string {
+  const name = env.CHATAO_BOT_NAME?.trim();
+  if (!name) {
+    throw new Error(
+      'config missing required env: CHATAO_BOT_NAME ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return name;
 }
 
 /**
@@ -114,12 +118,9 @@ export function createOpenAiStreamer(
     };
   }
 
-  // Local Ollama accepts requests with no key. The OpenAI client still wants a
-  // non-empty apiKey, so use the conventional placeholder. A company URL with
-  // an empty key stays live and fails at the endpoint instead of mocking.
-  const apiKey =
-    cfg.apiKey ??
-    (isLocalDefaultOpenAiBaseUrl(cfg.baseURL) ? LOCAL_OPENAI_API_KEY : '');
+  // resolveOpenAiConfig already required OPENAI_API_KEY (the launch
+  // script sets the conventional "ollama" placeholder for local Ollama).
+  const apiKey = cfg.apiKey as string;
 
   const client = new OpenAI({
     apiKey,

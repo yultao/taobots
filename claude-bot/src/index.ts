@@ -8,14 +8,17 @@ import {
 
 console.log(
   `[claude-bot] ${formatClaudeStartupLog({
-    name: deskBotName('claude-bot'),
+    name: deskBotName(),
   })}`,
 );
 
-const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
-  /\/$/,
-  '',
-);
+const chataoUrl = process.env.CHATAO_URL?.trim();
+if (!chataoUrl) {
+  throw new Error(
+    'config missing required env: CHATAO_URL (set in the launch script or .env; no defaults)',
+  );
+}
+const httpUrl = chataoUrl.replace(/\/$/, '');
 const url = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
 
 await startBot({

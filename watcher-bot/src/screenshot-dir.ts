@@ -18,7 +18,7 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return v ? v : undefined;
 }
 
-/** Bot workdir: CLAUDE_WORKDIR, else ~/Taobots/taobot_watcher. */
+/** Bot workdir from CLAUDE_WORKDIR (set by the launch script). Required. */
 export function resolveWorkdir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
@@ -26,8 +26,13 @@ export function resolveWorkdir(opts?: {
   const env = opts?.env ?? process.env;
   const homeDir = opts?.homeDir ?? os.homedir();
   const fromEnv = envValue(env, 'CLAUDE_WORKDIR');
-  if (fromEnv) return expandPath(fromEnv, homeDir);
-  return path.join(homeDir, 'Taobots', 'taobot_watcher');
+  if (!fromEnv) {
+    throw new Error(
+      'watcher-bot config missing required env: CLAUDE_WORKDIR ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return expandPath(fromEnv, homeDir);
 }
 
 export function resolveScreenshotDir(workdir: string): string {

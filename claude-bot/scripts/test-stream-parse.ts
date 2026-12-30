@@ -142,16 +142,29 @@ assert(
     '/opt/claude',
   'CLAUDE_BIN is the only CLI binary name',
 );
-assert(resolveClaudeBin({ CLAUDE_CODE_BIN: '/ignored' }) === 'claude', 'CLAUDE_CODE_BIN is ignored');
+{
+  let threw = false;
+  try {
+    resolveClaudeBin({ CLAUDE_CODE_BIN: '/ignored' });
+  } catch (err) {
+    threw = /CLAUDE_BIN/.test(err instanceof Error ? err.message : String(err));
+  }
+  assert(threw, 'missing CLAUDE_BIN fails fast, no default binary');
+}
 assert(
   resolveClaudeWorkdir({ CLAUDE_WORKDIR: '/tmp/claude-work', CHATAO_WORKDIR: '/ignored' }) ===
     '/tmp/claude-work',
   'CLAUDE_WORKDIR is the only workdir name',
 );
-assert(
-  resolveClaudeWorkdir({ CHATAO_WORKDIR: '/ignored' }) === process.cwd(),
-  'CHATAO_WORKDIR is ignored',
-);
+{
+  let threw = false;
+  try {
+    resolveClaudeWorkdir({ CHATAO_WORKDIR: '/ignored' });
+  } catch (err) {
+    threw = /CLAUDE_WORKDIR/.test(err instanceof Error ? err.message : String(err));
+  }
+  assert(threw, 'missing CLAUDE_WORKDIR fails fast, no cwd default');
+}
 
 // Multi-segment turn: think -> tool -> think again. The second segment's
 // full block must append to the first, not replace it (vanish + restart).

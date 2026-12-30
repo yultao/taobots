@@ -5,9 +5,10 @@
  *
  *   CHATAO_USERNAME=… CHATAO_PASSWORD=… node scripts/provision.mjs
  *
- * Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_USERNAME /
- * CHATAO_ADMIN_PASSWORD when those are set, otherwise local default
- * admin / 1234. Register happens when that username is new.
+ * Required env, set by start-desk: CHATAO_URL, CHATAO_USERNAME (or
+ * CHATAO_ADMIN_USERNAME), CHATAO_PASSWORD (or CHATAO_ADMIN_PASSWORD),
+ * CHATAO_DISPLAY_NAME, CHATAO_DESK_STATE. No defaults; missing config
+ * exits naming the variable. Register happens when the username is new.
  *
  * The server DB is the source of truth. desk-state.json is only a
  * cache of live ids + bot tokens (tokens cannot be read back from
@@ -41,16 +42,29 @@ import { fileURLToPath } from 'node:url';
 
 const deskRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const catalogDir = path.join(deskRoot, 'catalog');
-const statePath = process.env.CHATAO_DESK_STATE?.trim() || path.join(deskRoot, 'desk-state.json');
-const base = (process.env.CHATAO_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
-const username =
-  process.env.CHATAO_USERNAME?.trim() ||
-  process.env.CHATAO_ADMIN_USERNAME?.trim() ||
-  'admin';
-const password =
-  process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD || '1234';
-const displayName =
-  process.env.CHATAO_DISPLAY_NAME?.trim() || (username === 'admin' ? 'Admin' : username);
+function requiredEnv(name, value) {
+  if (!value) {
+    console.error(
+      `provision: config missing required env: ${name} (set in the launch script or .env; no defaults)`,
+    );
+    process.exit(1);
+  }
+  return value;
+}
+const statePath = requiredEnv('CHATAO_DESK_STATE', process.env.CHATAO_DESK_STATE?.trim());
+const base = requiredEnv('CHATAO_URL', process.env.CHATAO_URL?.trim()).replace(/\/$/, '');
+const username = requiredEnv(
+  'CHATAO_USERNAME',
+  process.env.CHATAO_USERNAME?.trim() || process.env.CHATAO_ADMIN_USERNAME?.trim(),
+);
+const password = requiredEnv(
+  'CHATAO_PASSWORD',
+  process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD,
+);
+const displayName = requiredEnv(
+  'CHATAO_DISPLAY_NAME',
+  process.env.CHATAO_DISPLAY_NAME?.trim(),
+);
 const reprovision = process.env.CHATAO_DESK_REPROVISION === '1';
 
 if (username.length < 2 || password.length < 4) {

@@ -4,28 +4,22 @@ import { duty, reply, runtime, start } from './curatao.js';
 
 console.log(
   `[curatao-bot] ${formatClaudeStartupLog({
-    name: deskBotName('Curatao'),
+    name: deskBotName(),
   })}`,
 );
 
-const httpUrl = (process.env.CHATAO_URL?.trim() || 'http://127.0.0.1:8787').replace(
-  /\/$/,
-  '',
-);
+const chataoUrl = process.env.CHATAO_URL?.trim();
+if (!chataoUrl) {
+  throw new Error(
+    'config missing required env: CHATAO_URL (set in the launch script or .env; no defaults)',
+  );
+}
+const httpUrl = chataoUrl.replace(/\/$/, '');
 const url = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
 
 if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
-  console.warn(
-    '[curatao] CHATAO_BOT_TOKEN unset — idle until a mention; no roster presence and no filing',
+  throw new Error(
+    'config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
   );
-  await start();
-} else {
-  try {
-    await startBot({ duty, reply, start, runtime: runtime(), url, httpUrl });
-  } catch (err) {
-    console.warn(
-      `[curatao] chat connect failed (${err instanceof Error ? err.message : String(err)}) — idle; filing waits for a mention`,
-    );
-    await start();
-  }
 }
+await startBot({ duty, reply, start, runtime: runtime(), url, httpUrl });

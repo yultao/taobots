@@ -1,34 +1,33 @@
 /**
  * Claude Code CLI adapter — non-interactive spawn (`claude -p`), not a TTY.
  *
- * Env:
- *   CLAUDE_BIN                    — path or command (default: `claude`)
- *   CLAUDE_WORKDIR                — child cwd (default: process.cwd())
+ * Env (required values are set by the launch script or .env; no
+ * defaults, missing config fails fast naming the variable):
+ *   CLAUDE_BIN                    — path or command (required)
+ *   CLAUDE_WORKDIR                — child cwd (required)
  *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`);
  *                                   also passes `--include-partial-messages` so
  *                                   thinking_delta / text_delta stream_events arrive
  *   CLAUDE_VERBOSE=0              — omit `--verbose` (default: on for stream-json;
  *                                   Claude Code requires `--verbose` with
  *                                   `--print --output-format stream-json`)
- *   CLAUDE_TIMEOUT_MS             — kill hung child (default 600000)
+ *   CLAUDE_TIMEOUT_MS             — kill hung child (required)
  *   CLAUDE_ALLOWED_TOOLS          — space/comma list → `--allowedTools …`
  *   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1
  *     → `--dangerously-skip-permissions` (DANGEROUS: bypasses tool prompts;
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
- *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI already reads
- *                                   (default http://127.0.0.1:11434 when unset
- *                                   and Claude Code has no stored login)
- *   ANTHROPIC_API_KEY             — API key the Claude CLI already reads
- *                                   (default empty with the local Ollama defaults)
- *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI already reads
- *                                   (default ollama with the local Ollama defaults)
+ *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI reads
+ *   ANTHROPIC_API_KEY             — API key the Claude CLI reads
+ *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI reads
  *   ANTHROPIC_MODEL               — group model name the Claude CLI reads
  *   CHATAO_BOT_MODEL              — per-bot model from the catalog definition;
  *                                   wins over ANTHROPIC_MODEL, passed as
- *                                   `--model`. Unset: no flag, CLI default.
- *   A written value overrides the matching default. A stored Claude Code
- *   login keeps those names unset so the login is used.
+ *                                   `--model`.
+ *   With a stored Claude Code login, ANTHROPIC_* may stay unset and the
+ *   login is used. Without one, ANTHROPIC_BASE_URL, a model
+ *   (CHATAO_BOT_MODEL or ANTHROPIC_MODEL), and a credential
+ *   (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) are required.
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -42,12 +41,6 @@ import { accessSync, constants as fsConstants, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve as resolvePath } from 'node:path';
 
-/** Local Ollama Anthropic-compatible URL when ANTHROPIC_BASE_URL is unset. */
-export const DEFAULT_CLAUDE_OLLAMA_BASE_URL = 'http://127.0.0.1:11434';
-/** Placeholder bearer token Claude Code sends to local Ollama. */
-export const DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN = 'ollama';
-/** Local Ollama model when ANTHROPIC_MODEL is unset. */
-export const DEFAULT_CLAUDE_OLLAMA_MODEL = 'qwen3';
 
 export type ClaudeOutputFormat = 'json' | 'stream-json';
 
@@ -90,13 +83,20 @@ export type ClaudeRunner = {
   stream: boolean;
   bin: string;
   workdir: string;
-  /** Configured model (per-bot or group), or 'default' when none is set. */
+  /** Configured model (per-bot or group), or '(stored login)'. */
   model: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
 
 export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
-  return env.CLAUDE_BIN?.trim() || 'claude';
+  const bin = env.CLAUDE_BIN?.trim();
+  if (!bin) {
+    throw new Error(
+      'claude-bot config missing required env: CLAUDE_BIN ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return bin;
 }
 
 function envText(env: NodeJS.ProcessEnv, key: string): string | undefined {
@@ -183,27 +183,27 @@ export function hasClaudeStoredLogin(
 }
 
 /**
- * Fill unset Anthropic names with local Ollama defaults.
- * A written value wins. A stored Claude Code login leaves the names unset.
+ * Fail fast when Claude configuration is missing. A stored Claude
+ * Code login is explicit configuration owned by the CLI, so with one
+ * ANTHROPIC_* may stay unset. Without one, base URL, model, and
+ * credential must be set in the launch script or .env.
  */
-export function applyClaudeHomeDefaults(
-  env: NodeJS.ProcessEnv,
-): NodeJS.ProcessEnv {
-  const child = { ...env };
-  if (hasClaudeStoredLogin(child)) return child;
-  if (child.ANTHROPIC_BASE_URL === undefined) {
-    child.ANTHROPIC_BASE_URL = DEFAULT_CLAUDE_OLLAMA_BASE_URL;
+export function requireClaudeConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (forceMock(env) || hasClaudeStoredLogin(env)) return;
+  const missing: string[] = [];
+  if (!envText(env, 'ANTHROPIC_BASE_URL')) missing.push('ANTHROPIC_BASE_URL');
+  if (!resolveClaudeModel(env)) missing.push('ANTHROPIC_MODEL');
+  if (!envText(env, 'ANTHROPIC_AUTH_TOKEN') && !envText(env, 'ANTHROPIC_API_KEY')) {
+    missing.push('ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY');
   }
-  if (child.ANTHROPIC_AUTH_TOKEN === undefined) {
-    child.ANTHROPIC_AUTH_TOKEN = DEFAULT_CLAUDE_OLLAMA_AUTH_TOKEN;
+  if (missing.length) {
+    throw new Error(
+      `claude-bot config missing required env: ${missing.join(', ')} ` +
+        '(set in .env, or log in with Claude Code; no defaults)',
+    );
   }
-  if (child.ANTHROPIC_API_KEY === undefined) {
-    child.ANTHROPIC_API_KEY = '';
-  }
-  if (child.ANTHROPIC_MODEL === undefined) {
-    child.ANTHROPIC_MODEL = DEFAULT_CLAUDE_OLLAMA_MODEL;
-  }
-  return child;
 }
 
 /** Per-bot model from the catalog definition, via start-desk env. */
@@ -215,9 +215,8 @@ export function resolvePerBotClaudeModel(
 
 /**
  * Configured model only: per-bot catalog model wins over the group
- * ANTHROPIC_MODEL. Home Ollama defaults are not a configuration, so
- * an unconfigured bot resolves to undefined and reports 'default'
- * instead of a fake qwen3.
+ * ANTHROPIC_MODEL. Unconfigured resolves to undefined; requireClaudeConfig
+ * fails fast unless a stored login supplies the model.
  */
 export function resolveClaudeModel(
   env: NodeJS.ProcessEnv = process.env,
@@ -229,30 +228,32 @@ function credentialFlag(value: string | undefined): 'set' | 'unset' {
   return value?.trim() ? 'set' : 'unset';
 }
 
-/** Desk bot display name from start-desk, or a fallback when started by hand. */
-export function deskBotName(
-  fallback: string,
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return env.CHATAO_BOT_NAME?.trim() || fallback;
+/** Desk bot display name, set by start-desk from the catalog. Required. */
+export function deskBotName(env: NodeJS.ProcessEnv = process.env): string {
+  const name = env.CHATAO_BOT_NAME?.trim();
+  if (!name) {
+    throw new Error(
+      'config missing required env: CHATAO_BOT_NAME ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return name;
 }
 
 /**
  * One startup line: name, effective URL and model, and whether a
- * credential is set. Never includes secret values. Type and runtime
- * stay off the line because the `[claude-bot]` / `[curatao-bot]` prefix
- * already names them. A stored Claude login is named instead of the
- * local Ollama defaults.
+ * credential is set. Never includes secret values. Fails fast when
+ * required config is missing (requireClaudeConfig).
  */
 export function formatClaudeStartupLog(opts: {
   name: string;
   env?: NodeJS.ProcessEnv;
 }): string {
   const env = opts.env ?? process.env;
+  requireClaudeConfig(env);
   const storedLogin = hasClaudeStoredLogin(env);
-  const effective = applyClaudeHomeDefaults(env);
-  const apiKey = credentialFlag(effective.ANTHROPIC_API_KEY);
-  const authToken = credentialFlag(effective.ANTHROPIC_AUTH_TOKEN);
+  const apiKey = credentialFlag(env.ANTHROPIC_API_KEY);
+  const authToken = credentialFlag(env.ANTHROPIC_AUTH_TOKEN);
   const credential = storedLogin
     ? apiKey === 'set'
       ? 'stored login+ANTHROPIC_API_KEY'
@@ -269,19 +270,19 @@ export function formatClaudeStartupLog(opts: {
     parts.push('stored login');
     const writtenBase = env.ANTHROPIC_BASE_URL?.trim();
     if (writtenBase) parts.push(`baseURL=${writtenBase}`);
-    parts.push(`model=${resolveClaudeModel(env) ?? 'default'}`);
+    parts.push(`model=${resolveClaudeModel(env) ?? '(stored login)'}`);
   } else {
-    parts.push(`baseURL=${effective.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
-    parts.push(`model=${resolveClaudeModel(env) ?? 'default'}`);
+    parts.push(`baseURL=${env.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
+    parts.push(`model=${resolveClaudeModel(env) ?? '(stored login)'}`);
   }
   parts.push(`credential=${credential}`);
   return parts.join(' ');
 }
 
 /**
- * Child process env for one Claude spawn.
- * Inherit the process env, then apply local Ollama defaults for unset names
- * unless Claude Code already has a stored login.
+ * Child process env for one Claude spawn: inherit the process env,
+ * carry the per-bot model, and fail fast on missing configuration.
+ * Nothing is filled in.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
@@ -289,19 +290,31 @@ export function buildClaudeChildEnv(
   const merged = { ...process.env, ...env };
   const perBot = resolvePerBotClaudeModel(merged);
   if (perBot) merged.ANTHROPIC_MODEL = perBot;
-  return applyClaudeHomeDefaults(merged);
+  requireClaudeConfig(merged);
+  return merged;
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
   const raw = env.CLAUDE_WORKDIR?.trim();
-  return raw ? resolvePath(raw) : process.cwd();
+  if (!raw) {
+    throw new Error(
+      'claude-bot config missing required env: CLAUDE_WORKDIR ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return resolvePath(raw);
 }
 
 export function resolveClaudeTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.CLAUDE_TIMEOUT_MS?.trim();
-  if (!raw) return 600_000;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 600_000;
+  const n = raw ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(
+      'claude-bot config missing required env: CLAUDE_TIMEOUT_MS ' +
+        '(positive milliseconds, set in the launch script or .env; no defaults)',
+    );
+  }
+  return Math.floor(n);
 }
 
 export function preferStreamJson(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -1123,8 +1136,14 @@ export function createClaudeRunner(
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
   const perBotModel = resolvePerBotClaudeModel(env);
-  const model = resolveClaudeModel(env) ?? 'default';
-  const mock = forceMock(env) || !isClaudeCliAvailable(bin);
+  const model = resolveClaudeModel(env) ?? '(stored login)';
+  const mock = forceMock(env);
+  if (!mock && !isClaudeCliAvailable(bin)) {
+    throw new Error(
+      `Claude Code CLI not available at CLAUDE_BIN=${bin} ` +
+        '(install it, fix CLAUDE_BIN, or set CLAUDE_MOCK=1 explicitly)',
+    );
+  }
 
   if (mock) {
     return {

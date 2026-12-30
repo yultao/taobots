@@ -47,6 +47,9 @@ function makeWatcher(): Watcher {
   return new Watcher({
     screenshotDir: shots,
     workdir,
+    quietMs: 1000,
+    scanMs: 1000,
+    processExisting: false,
     now: () => now,
     log: () => {},
     upload: async (file) => {

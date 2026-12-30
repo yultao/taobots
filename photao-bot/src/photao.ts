@@ -9,10 +9,10 @@
  * Config stays in the bot process environment, set at launch:
  * OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY point at
  * agentao, PHOTAO_ROOT is the originals tree on this machine, and
- * PHOTAO_THUMBNAILS_ROOT overrides the sibling thumbnails tree.
+ * PHOTAO_THUMBNAILS_ROOT is the mirrored thumbnails tree. All
+ * required; missing config fails fast naming the variable.
  */
 import fs from 'node:fs';
-import path from 'node:path';
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
 import { buildPhotoReply, parsePhotoReply } from './photo-reply.js';
@@ -20,10 +20,6 @@ import { buildPhotoReply, parsePhotoReply } from './photo-reply.js';
 /** Standing duty comes from the catalog row on the server. */
 export const duty = '';
 
-export const DEFAULT_BASE_URL = 'http://127.0.0.1:8325/v1';
-export const DEFAULT_MODEL = 'photo';
-export const DEFAULT_ROOT =
-  '/Users/yultao/Workspaces/contextao/photos/originals';
 
 export interface PhotaoConfig {
   baseUrl: string;
@@ -34,15 +30,27 @@ export interface PhotaoConfig {
 }
 
 export function photaoConfig(env: NodeJS.ProcessEnv = process.env): PhotaoConfig {
-  const root = env.PHOTAO_ROOT?.trim() || DEFAULT_ROOT;
+  const baseUrl = env.OPENAI_BASE_URL?.trim() || '';
+  const model = env.OPENAI_MODEL?.trim() || '';
+  const root = env.PHOTAO_ROOT?.trim() || '';
+  const thumbnailsRoot = env.PHOTAO_THUMBNAILS_ROOT?.trim() || '';
+  const missing: string[] = [];
+  if (!baseUrl) missing.push('OPENAI_BASE_URL');
+  if (!model) missing.push('OPENAI_MODEL');
+  if (!root) missing.push('PHOTAO_ROOT');
+  if (!thumbnailsRoot) missing.push('PHOTAO_THUMBNAILS_ROOT');
+  if (missing.length) {
+    throw new Error(
+      `photao-bot config missing required env: ${missing.join(', ')} ` +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
   return {
-    baseUrl: (env.OPENAI_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/$/, ''),
-    model: env.OPENAI_MODEL?.trim() || DEFAULT_MODEL,
+    baseUrl: baseUrl.replace(/\/$/, ''),
+    model,
     apiKey: env.OPENAI_API_KEY?.trim() || '',
     root,
-    thumbnailsRoot:
-      env.PHOTAO_THUMBNAILS_ROOT?.trim() ||
-      path.join(path.dirname(path.resolve(root)), 'thumbnails'),
+    thumbnailsRoot,
   };
 }
 

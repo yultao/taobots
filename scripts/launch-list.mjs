@@ -5,6 +5,14 @@
 // Output: TSV kind, token, roomId, slug, key, name, model per bot.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+for (const name of ["STATE", "DESK"]) {
+  if (!process.env[name]?.trim()) {
+    console.error(
+      `launch-list: config missing required env: ${name} (set by start-desk; no defaults)`,
+    );
+    process.exit(1);
+  }
+}
 const state = JSON.parse(readFileSync(process.env.STATE, "utf8"));
 const desk = process.env.DESK;
 const field = (front, name) =>
@@ -59,7 +67,11 @@ for (const kind of kinds) {
     if (slug === "minutes_translator") slug = "minutes-translator";
     if (slugs.has(slug)) { console.error("duplicate bot slug " + slug); process.exit(1); }
     slugs.add(slug);
-    const name = entry.name || bot.key;
+    if (!entry.name) {
+      console.error("missing provisioned name for " + bot.key);
+      process.exit(1);
+    }
+    const name = entry.name;
     process.stdout.write([kind, entry.token, roomId, slug, bot.key, name, bot.model].join("\t") + "\n");
   }
 }

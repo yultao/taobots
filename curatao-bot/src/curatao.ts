@@ -25,7 +25,7 @@
  * while a late-reply re-export (Exportao rewrites the file with
  * `classification: null` and new content) becomes classifiable again.
  *
- * Claude unavailable (mock mode / CLI missing / provider down), bad
+ * Claude unavailable (explicit mock mode / provider down), bad
  * JSON, or no project folders yet: the file stays in the Exportao
  * work directory with an error attempt + `retryAfter` (exponential
  * backoff, persisted in frontmatter so restarts do not hammer a
@@ -53,12 +53,10 @@ import {
 
 export const CONFIDENCE_THRESHOLD = 0.7;
 export const CURATAO_BY = 'curatao';
-export const DEFAULT_WORKDIR_NAME = 'taobot_curatao';
-export const EXPORTAO_WORKDIR_NAME = 'taobot_exportao';
 export const PENDING_FOLDER = 'pending';
 
 const MAX_SEGMENT_CHARS = 3_000;
-const DEFAULT_RETRY_BASE_MS = 30_000;
+const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 
 export interface CurataoOptions {
@@ -249,11 +247,11 @@ type ModelVerdict =
 
 /**
  * Frontmatter `model:` value for a runner: runtime plus the
- * configured model when set. The runner reports 'default' when no
- * model is configured; that is not a model name, so it stays off.
+ * configured model when set. The runner reports '(stored login)' when
+ * the login supplies the model; that is not a model name, so it stays off.
  */
 export function claudeModelLabel(runner: ClaudeRunner): string {
-  return runner.model && runner.model !== 'default'
+  return runner.model && runner.model !== '(stored login)'
     ? `claude-code/${runner.model}`
     : 'claude-code';
 }
@@ -264,7 +262,7 @@ function expandPath(raw: string, homeDir: string): string {
   return path.resolve(raw);
 }
 
-/** Filing output and Claude cwd. Default ~/Taobots/taobot_curatao. */
+/** Filing output and Claude cwd: CLAUDE_WORKDIR, required. */
 export function resolveOutputDir(opts?: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
@@ -272,13 +270,30 @@ export function resolveOutputDir(opts?: {
   const env = opts?.env ?? process.env;
   const homeDir = opts?.homeDir ?? os.homedir();
   const fromEnv = env.CLAUDE_WORKDIR?.trim();
-  if (fromEnv) return expandPath(fromEnv, homeDir);
-  return path.join(homeDir, 'Taobots', DEFAULT_WORKDIR_NAME);
+  if (!fromEnv) {
+    throw new Error(
+      'curatao-bot config missing required env: CLAUDE_WORKDIR ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return expandPath(fromEnv, homeDir);
 }
 
-/** Exportao work directory, sibling of Curatao's workdir. */
-export function resolveInputDir(outputDir: string): string {
-  return path.join(path.dirname(outputDir), EXPORTAO_WORKDIR_NAME);
+/** Exportao work directory: CURATAO_INPUT_DIR, required. */
+export function resolveInputDir(opts?: {
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+}): string {
+  const env = opts?.env ?? process.env;
+  const homeDir = opts?.homeDir ?? os.homedir();
+  const fromEnv = env.CURATAO_INPUT_DIR?.trim();
+  if (!fromEnv) {
+    throw new Error(
+      'curatao-bot config missing required env: CURATAO_INPUT_DIR ' +
+        '(set in the launch script or .env; no defaults)',
+    );
+  }
+  return expandPath(fromEnv, homeDir);
 }
 
 export class Curatao {
@@ -304,7 +319,7 @@ export class Curatao {
     this.env = opts.env ?? process.env;
     this.createRunner = opts.createRunner ?? createClaudeRunner;
     this.getDuty = opts.getDuty;
-    this.retryBaseMs = opts.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
+    this.retryBaseMs = opts.retryBaseMs ?? RETRY_BASE_MS;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
   }
@@ -666,10 +681,9 @@ export class Curatao {
 export const duty = '';
 
 function runnerEnv(): NodeJS.ProcessEnv {
-  return {
-    ...process.env,
-    CLAUDE_TIMEOUT_MS: process.env.CLAUDE_TIMEOUT_MS?.trim() || '180000',
-  };
+  // CLAUDE_TIMEOUT_MS is required config, set by the launch script;
+  // resolveClaudeTimeoutMs fails fast when it is missing.
+  return { ...process.env };
 }
 
 let dutyText = '';
@@ -679,7 +693,7 @@ function instance(): Curatao {
   if (curatao) return curatao;
   const outputDir = resolveOutputDir();
   curatao = new Curatao({
-    inputDir: resolveInputDir(outputDir),
+    inputDir: resolveInputDir(),
     outputDir,
     env: runnerEnv(),
     getDuty: () => dutyText,
@@ -706,7 +720,7 @@ export function runtime(): BotRuntimeIdentity {
   return {
     implementation: 'claude-code',
     ...(probe.model ? { model: probe.model } : {}),
-    params: { mode: probe.mode, inputDir: resolveInputDir(resolveOutputDir()) },
+    params: { mode: probe.mode, inputDir: resolveInputDir() },
   };
 }
 
@@ -727,12 +741,7 @@ export async function reply(turn: BotTurn): Promise<string> {
 export function start(): void {
   const active = instance();
   const probe = createClaudeRunner(runnerEnv());
-  try {
-    active.start();
-  } catch (err) {
-    console.error(`[curatao] ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
-  }
+  active.start();
   console.log(
     `[curatao] idle until mentioned input=${active.inputDir} runtime=${claudeModelLabel(probe)} ` +
       `mode=${probe.mode} workdir=${probe.workdir} ` +
