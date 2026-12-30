@@ -38,7 +38,7 @@ for (const room of rooms) {
     roomKeysByBotId.set(memberId, [...(roomKeysByBotId.get(memberId) ?? []), room.key]);
   }
 }
-const kinds = ["openai", "agentao", "claude", "curatao", "watcher", "exportao"];
+const kinds = ["openai", "agentao", "claude", "curatao", "watcher", "exportao", "photao"];
 const unknown = bots.filter((b) => !kinds.includes(b.runtime));
 if (unknown.length) {
   console.error("unknown runtime for " + unknown.map((b) => b.key).join(", "));

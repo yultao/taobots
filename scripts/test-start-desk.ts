@@ -38,7 +38,7 @@ assert.equal(existsSync(path.join(desk, 'scripts/launch.json')), false, 'no laun
 for (const bot of catalogBots) {
   assert.ok(bot.key && bot.id, `${bot.file} has key and id`);
   assert.ok(
-    ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao'].includes(bot.runtime ?? ''),
+    ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao', 'photao'].includes(bot.runtime ?? ''),
     `${bot.file} runtime is a known launch group`,
   );
   assert.doesNotMatch(bot.duty, /questioner/i, `${bot.file} has no questioner`);
@@ -90,12 +90,15 @@ assert.match(startSrc, /CHATAO_BOT_NAME=/);
 assert.match(startSrc, /print_bot_startup_logs/);
 assert.doesNotMatch(startSrc, /LOG_DIR/);
 assert.match(startSrc, /\$workdir\/logs\/bot\.log/);
-assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot\|exportao-bot/);
+assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot\|exportao-bot\|photao-bot/);
 assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/exportao-bot\/src\/index\.ts/);
+assert.match(startSrc, /\$DESK\/photao-bot\/src\/index\.ts/);
+assert.match(startSrc, /PHOTAO_OPENAI_MODEL:-photo/);
+assert.match(startSrc, /PHOTAO_ROOT/);
 assert.match(startSrc, /\$DESK\/claude-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/scripts\/write-mcp-config\.ts/);
 assert.match(startSrc, /@taobots\/openai-bot/);

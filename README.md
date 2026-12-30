@@ -1,6 +1,6 @@
 # taobots
 
-Personal rooms, bot duties, flows, Claude and OpenAI runtimes, Watcher, Curatao, Exportao, Digestao, and Baotao launch. This repo sits beside a sibling `chatao` checkout. Do not put these rooms back on the public Chatao server as seed data.
+Personal rooms, bot duties, flows, Claude and OpenAI runtimes, Watcher, Curatao, Exportao, Digestao, Baotao, and Photao launch. This repo sits beside a sibling `chatao` checkout. Do not put these rooms back on the public Chatao server as seed data.
 
 The public server keeps register, login, create bot, create room, invite, and flows. This desk is created **through that HTTP API** after the server is up. Boot does not write these rows.
 
@@ -8,7 +8,7 @@ The public server keeps register, login, create bot, create room, invite, and fl
 
 | Path | Role |
 | --- | --- |
-| `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. Each bot's `runtime:` frontmatter (`openai`, `agentao`, `claude`, `curatao`, `watcher`, `exportao`) says which process start-desk launches; its room derives from catalog room membership and its workdir slug from the catalog id. |
+| `catalog/` | Room, bot duty, and flow files. Catalog ids (`bot_seed_*`, `room_seed_*`, `flow_seed_*`) are rewrite keys only. Each bot's `runtime:` frontmatter (`openai`, `agentao`, `claude`, `curatao`, `watcher`, `exportao`, `photao`) says which process start-desk launches; its room derives from catalog room membership and its workdir slug from the catalog id. |
 | `scripts/provision.mjs` | Login or register, then reconcile the desk against the server (the DB is the source of truth; `desk-state.json` is only an id/token cache). Creates or adopts bots/flows/rooms as needed and rewrites the cache. |
 | `.env.example` | Desk env template. Copy to gitignored `.env` in this repo. |
 | `scripts/start-desk.sh` | Runs provision when needed, then starts the desk bots. Loads `$TAOBOTS_ROOT/.env`. |
@@ -17,6 +17,7 @@ The public server keeps register, login, create bot, create room, invite, and fl
 | `watcher-bot` | Minutes screenshot intake. |
 | `curatao-bot` | Mention-only archive filing from the Exportao work directory into the Curatao work directory. Depends on the local `claude-bot`. |
 | `scripts/digestao-schedule.mjs` | Nightly Digestao trigger: start-desk launches it with the bots; at `DIGESTAO_TIME` (default 19:00 local, `DIGESTAO=0` disables) it posts one @Digestao message in Robotao. No server cron, no catch-up. |
+| `photao-bot` | Photo finding in the private Robotao room. Mention-only; calls agentao's `photo` model (Baotao calls `projects`), root-checks candidates against `PHOTAO_ROOT`, attaches mirrored `thumbnails/` previews, and only names originals — never uploads them. |
 | `exportao-bot` | One Exportao in Specs, Design, Pulls, Devs, Minutes, and Salon. Watches those rooms and writes segment Markdown into this bot's work directory. No model. Export is Exportao's job, not a room setting. |
 
 Per-bot model: the DB bot definition owns it — edit in the bot detail dialog (empty = default), applied next turn without restart. Optional `model: <name>` in `catalog/bots/*.md` frontmatter only seeds the DB value when provision creates the bot; existing bots are never overwritten. Precedence per turn: DB model > catalog seed env (`CHATAO_BOT_MODEL`) > group env (`ANTHROPIC_MODEL`/`OPENAI_MODEL`) > default (Claude: no `--model` flag, CLI default; bot registers `default`, never a guessed name).
@@ -61,7 +62,7 @@ bash scripts/start-desk.sh
 
 A fresh clone starts with `bash scripts/start-desk.sh` and no `.env`. Copy `.env.example` to `.env` only to override a default. Each bot package also has its own `.env.example`. `start-desk.sh` loads `$TAOBOTS_ROOT/.env` (default: this repo root). It does not load `../chatao/.env`. Variables already set in the shell win over the file. After load, desk bots see `CHATAO_URL`, `OPENAI_*`, `ANTHROPIC_*`, `BAOTAO_OPENAI_*`, and the admin vars from that file. The script logs that the taobots `.env` was loaded, or that none was found, and does not print values. `CHATAO_ROOT` still defaults to `../chatao` for the SDK. `.env` stays gitignored.
 
-Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, default agentao on `127.0.0.1:8325`). Curatao and the Claude seats use the same Claude runner. When `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL` are unset and Claude Code has no stored login, that runner defaults them to `http://127.0.0.1:11434`, `ollama`, empty, and `qwen3`. A written value overrides the matching default. If Claude Code already has a stored login, those unset names stay unset so the login is used. A company machine with no `.env` keeps that login. Duty stays on the chatao server. Model, timeout, tools, workdir, API key, and CLI path stay in the bot process. Chat replies go through `startBot` from `@chatao/sdk`.
+Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, default agentao on `127.0.0.1:8325`); Photao likewise (`PHOTAO_OPENAI_*` + `PHOTAO_ROOT`, same agentao default, model `photo`). Curatao and the Claude seats use the same Claude runner. When `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL` are unset and Claude Code has no stored login, that runner defaults them to `http://127.0.0.1:11434`, `ollama`, empty, and `qwen3`. A written value overrides the matching default. If Claude Code already has a stored login, those unset names stay unset so the login is used. A company machine with no `.env` keeps that login. Duty stays on the chatao server. Model, timeout, tools, workdir, API key, and CLI path stay in the bot process. Chat replies go through `startBot` from `@chatao/sdk`.
 
 ## API sequence
 

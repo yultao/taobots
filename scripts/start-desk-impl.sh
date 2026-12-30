@@ -141,7 +141,7 @@ print_bot_startup_logs() {
       logfile="${LOG_FILES[$i]}"
       line=""
       if [[ -f "$logfile" ]]; then
-        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao-bot|watcher-bot|exportao-bot)\] name=' "$logfile" || true)"
+        line="$(grep -E -m1 '^\[(claude-bot|openai-bot|curatao-bot|watcher-bot|exportao-bot|photao-bot)\] name=' "$logfile" || true)"
       fi
       if [[ -n "$line" ]]; then
         log "$line"
@@ -197,6 +197,19 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}" \
         OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}" \
         npm start -w @taobots/openai-bot
+      ;;
+    photao)
+      start_bg "$workdir" \
+        env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
+        CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_URL="$CHATAO_URL" \
+        OPENAI_BASE_URL="${PHOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}" \
+        OPENAI_MODEL="${PHOTAO_OPENAI_MODEL:-photo}" \
+        OPENAI_API_KEY="${PHOTAO_OPENAI_API_KEY:-${BAOTAO_OPENAI_API_KEY:-ollama}}" \
+        PHOTAO_ROOT="${PHOTAO_ROOT:-$HOME/Workspaces/contextao/photos/originals}" \
+        PHOTAO_THUMBNAILS_ROOT="${PHOTAO_THUMBNAILS_ROOT:-}" \
+        npx tsx "$DESK/photao-bot/src/index.ts"
       ;;
     claude)
       write_mcp "$slug" "$workdir"

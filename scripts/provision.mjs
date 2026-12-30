@@ -58,7 +58,7 @@ if (username.length < 2 || password.length < 4) {
   process.exit(1);
 }
 
-const RUNTIMES = ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao'];
+const RUNTIMES = ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao', 'photao'];
 
 function parseBotFile(file) {
   const raw = readFileSync(file, 'utf8');
