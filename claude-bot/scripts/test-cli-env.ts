@@ -3,12 +3,15 @@
  * stored-login preservation.
  * Run: npx tsx claude-bot/scripts/test-cli-env.ts
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  buildClaudeArgs,
   buildClaudeChildEnv,
+  createClaudeRunner,
   deskBotName,
+  formatClaudeCliCommand,
   formatClaudeStartupLog,
   hasClaudeStoredLogin,
   requireClaudeConfig,
@@ -217,5 +220,124 @@ const curataoLog = formatClaudeStartupLog({
 assert(curataoLog.includes('name=Curatao'), 'curatao startup log names the bot');
 assert(!curataoLog.includes('type='), 'curatao startup log omits type');
 assert(curataoLog.includes('credential='), 'curatao startup log names credential state');
+
+const sampleArgs = buildClaudeArgs(
+  { prompt: 'hello world', resumeSessionId: 'sess-1' },
+  {
+    outputFormat: 'stream-json',
+    verbose: true,
+    includePartialMessages: true,
+    model: 'qwen3',
+    allowedTools: ['Read', 'Bash'],
+  },
+);
+assert(
+  formatClaudeCliCommand('/opt/claude', sampleArgs) ===
+    '/opt/claude -p "hello world" --output-format stream-json --verbose --include-partial-messages --model qwen3 -r sess-1 --allowedTools Read Bash',
+  'printed command includes executable and every argument',
+);
+assert(
+  formatClaudeCliCommand('claude', ['-p', 'say "hi"', '--output-format', 'json']) ===
+    'claude -p "say \\"hi\\"" --output-format json',
+  'quoted prompt stays one argument in the printed command',
+);
+
+function writeFakeClaude(dir: string, body: string): string {
+  const bin = path.join(dir, 'fake-claude');
+  writeFileSync(bin, `#!/usr/bin/env node\n${body}\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+async function collectCliLogs(
+  env: NodeJS.ProcessEnv,
+  prompt: string,
+): Promise<{ logs: string[]; text: string }> {
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '));
+  };
+  try {
+    const runner = createClaudeRunner(env);
+    let text = '';
+    for await (const chunk of runner.run({ prompt })) {
+      if (chunk.done) text = chunk.text;
+    }
+    return { logs, text };
+  } finally {
+    console.log = original;
+  }
+}
+
+const fakeDir = mkdtempSync(path.join(tmpdir(), 'claude-cli-command-'));
+const jsonBin = writeFakeClaude(
+  fakeDir,
+  `process.stdout.write(JSON.stringify({ result: 'json-ok', session_id: 'sess-json' }));`,
+);
+const jsonEnv = isolatedEnv(fakeDir, {
+  CLAUDE_BIN: jsonBin,
+  CLAUDE_WORKDIR: fakeDir,
+  CLAUDE_TIMEOUT_MS: '5000',
+  ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+  ANTHROPIC_API_KEY: 'sk-secret-must-not-appear',
+  ANTHROPIC_AUTH_TOKEN: 'token-secret-must-not-appear',
+  ANTHROPIC_MODEL: 'qwen3',
+  CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret-must-not-appear',
+});
+const jsonRun = await collectCliLogs(jsonEnv, 'hello world');
+assert(jsonRun.text === 'json-ok', 'json spawn still returns the fake CLI result');
+assert(jsonRun.logs.length === 1, 'json spawn prints one command line');
+assert(
+  jsonRun.logs[0] === `[claude-bot] cli ${jsonBin} -p "hello world" --output-format json`,
+  'json spawn prints the full command line',
+);
+assert(!jsonRun.logs[0]!.includes('sk-secret-must-not-appear'), 'json command log omits the api key');
+assert(!jsonRun.logs[0]!.includes('token-secret-must-not-appear'), 'json command log omits the auth token');
+assert(!jsonRun.logs[0]!.includes('oauth-secret-must-not-appear'), 'json command log omits the oauth token');
+
+const streamBin = writeFakeClaude(
+  fakeDir,
+  `process.stdout.write(JSON.stringify({ type: 'result', result: 'stream-ok', session_id: 'sess-stream' }) + '\\n');`,
+);
+const streamEnv = {
+  ...jsonEnv,
+  CLAUDE_BIN: streamBin,
+  CLAUDE_STREAM: '1',
+};
+const streamRun = await collectCliLogs(streamEnv, 'resume please');
+assert(streamRun.text === 'stream-ok', 'stream spawn still returns the fake CLI result');
+assert(streamRun.logs.length === 1, 'stream spawn prints one command line');
+assert(
+  streamRun.logs[0] ===
+    `[claude-bot] cli ${streamBin} -p "resume please" --output-format stream-json --verbose --include-partial-messages`,
+  'stream spawn prints the full command line',
+);
+assert(!streamRun.logs[0]!.includes('sk-secret-must-not-appear'), 'stream command log omits the api key');
+
+const mockLogs: string[] = [];
+const originalLog = console.log;
+console.log = (...args: unknown[]) => {
+  mockLogs.push(args.map(String).join(' '));
+};
+try {
+  const mockRunner = createClaudeRunner(
+    isolatedEnv(fakeDir, {
+      CLAUDE_BIN: 'claude',
+      CLAUDE_WORKDIR: fakeDir,
+      CLAUDE_TIMEOUT_MS: '5000',
+      CLAUDE_MOCK: '1',
+    }),
+  );
+  for await (const chunk of mockRunner.run({ prompt: 'mock turn' })) {
+    if (chunk.done) break;
+  }
+} finally {
+  console.log = originalLog;
+}
+assert(
+  !mockLogs.some((line) => line.startsWith('[claude-bot] cli ')),
+  'mock run does not print a CLI command line',
+);
 
 console.log(JSON.stringify({ ok: true }, null, 2));
