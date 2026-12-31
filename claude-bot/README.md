@@ -8,7 +8,7 @@ Layout:
 - `src/claude.ts` — duty string and the Claude Code call
 - Attachments are SDK mechanics: `startBot({ workdir })` downloads inbound files into `<workdir>/attachments/` (`turn.attachmentContext` names them for Claude's Read tool) and uploads media path lines in the reply
 
-The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. With a stored Claude Code login those names stay unset so the login is used; without one they are required in `.env` and the bot fails fast naming any that are missing. No defaults, no fallbacks. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
+The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_AUTH_TOKEN`. With a stored Claude Code login those names stay unset so the login is used; without one the URL and a credential are required in `.env` and the bot fails fast naming any that are missing. The model is the database value on the turn, passed as `--model` when set. An empty database model does not invent a fallback and does not pass `--model`. No defaults, no fallbacks. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
 
 ### Live thinking body
 
@@ -30,7 +30,6 @@ Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so
 | `ANTHROPIC_BASE_URL` | no login: yes | API endpoint the Claude CLI reads. Required in `.env` when Claude Code has no stored login |
 | `ANTHROPIC_API_KEY` | one of key/token | API key the Claude CLI reads |
 | `ANTHROPIC_AUTH_TOKEN` | one of key/token | Bearer token the Claude CLI reads (local Ollama: `ollama`) |
-| `ANTHROPIC_MODEL` | no login: yes | Model name the Claude CLI reads (local Ollama: `qwen3`) |
 | `CLAUDE_BIN` | yes | Claude CLI binary. Start-desk config block sets `claude` |
 | `CLAUDE_WORKDIR` | no | Child `cwd`. Prefer a per-bot dir such as `$HOME/Taobots/taobot_<slug>` |
 | `CLAUDE_STREAM=1` | no | Stream thinking, status, and tool events |
@@ -47,4 +46,4 @@ CLAUDE_STREAM=1 \
 npm start -w @taobots/claude-bot
 ```
 
-Unset Anthropic names use local Ollama (`http://127.0.0.1:11434`, token `ollama`, empty API key, model `qwen3`) when Claude Code has no stored login. A stored login is kept when those names stay unset.
+A stored login is kept when the Anthropic URL and credential names stay unset. Without a stored login those names are required. The model is the database value on the turn.

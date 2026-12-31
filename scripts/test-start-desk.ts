@@ -91,6 +91,7 @@ assert.doesNotMatch(startSrc, /CHATAO_WS_URL/);
 assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
 assert.match(startSrc, /CHATAO_BOT_NAME=/);
+assert.doesNotMatch(startSrc, /CHATAO_BOT_MODEL/);
 assert.match(startSrc, /print_bot_startup_logs/);
 assert.doesNotMatch(startSrc, /LOG_DIR/);
 assert.match(startSrc, /\$workdir\/logs\/bot\.log/);
@@ -247,6 +248,7 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
     printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
     printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
     printf 'CHATAO_BOT_NAME=%s\\n' "\${CHATAO_BOT_NAME-}"
+    printf 'CHATAO_BOT_MODEL=%s\\n' "\${CHATAO_BOT_MODEL-}"
   } >> "\$CHATAO_DESK_ENV_DUMP"
 fi
 prefix=openai-bot
@@ -460,6 +462,7 @@ async function main() {
     assert.match(dump, /^CHATAO_BOT_NAME=Watcher$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Exportao$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Baotao$/m);
+    assert.doesNotMatch(dump, /^CHATAO_BOT_MODEL=.+$/m);
     assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=from-chatao$/m);

@@ -150,6 +150,7 @@ const curatao = new Curatao({
   outputDir,
   env: claudeEnv(),
   getDuty: () => 'Curate the archive: file segments into existing folders.',
+  getModel: () => 'qwen3',
   retryBaseMs: 1_000,
   now: () => nowMs,
   log: () => undefined,
@@ -202,9 +203,10 @@ try {
   );
   assert.ok(firstCall.prompt.includes('Curate the archive'), 'duty in prompt');
   assert.ok(firstCall.prompt.includes('Do not use any tools'), 'no-tools instruction');
-  assert.ok(!firstCall.args.includes('--model'), 'CLI reads ANTHROPIC_MODEL; bot does not force --model');
+  assert.ok(firstCall.args.includes('--model'), 'database model is passed as --model');
+  assert.equal(firstCall.args[firstCall.args.indexOf('--model') + 1], 'qwen3');
   assert.equal(firstCall.anthropicBaseUrl, 'http://127.0.0.1:11434');
-  assert.equal(firstCall.anthropicModel, 'qwen3');
+  assert.equal(firstCall.anthropicModel, null, 'child env does not carry ANTHROPIC_MODEL');
   assert.ok(firstCall.hasAuthToken, 'ANTHROPIC_AUTH_TOKEN inherited by Claude child');
 
   // (2) Low confidence → stays, attempt recorded, no reclassify loop.
@@ -296,7 +298,7 @@ try {
     '# Manual\n',
   );
 
-  // (7) Office Anthropic endpoint: inherit ANTHROPIC_* ; no forced --model.
+  // (7) Office Anthropic endpoint: inherit URL/credential; --model from DB.
   const anthropic = new Curatao({
     inputDir,
     outputDir,
@@ -306,6 +308,7 @@ try {
       ANTHROPIC_AUTH_TOKEN: '',
       ANTHROPIC_MODEL: 'office-model',
     }),
+    getModel: () => 'office-model',
     retryBaseMs: 1_000,
     now: () => nowMs,
     log: () => undefined,
@@ -318,8 +321,10 @@ try {
     / {2}model: claude-code\/office-model\n {2}by: curatao$/m,
   );
   const anthropicCall = claudeRecords().at(-1)!;
-  assert.ok(!anthropicCall.args.includes('--model'), 'office: no forced --model');
+  assert.ok(anthropicCall.args.includes('--model'), 'office: database model is passed as --model');
+  assert.equal(anthropicCall.args[anthropicCall.args.indexOf('--model') + 1], 'office-model');
   assert.equal(anthropicCall.anthropicBaseUrl, 'https://api.anthropic.com');
+  assert.equal(anthropicCall.anthropicModel, null, 'office: child env does not carry ANTHROPIC_MODEL');
 
   // (8) Explicit mock mode (CLAUDE_MOCK=1) never files.
   const mock = new Curatao({
@@ -440,6 +445,7 @@ try {
     fromName: 'Human',
     fromKind: 'user',
     duty: 'Curate the archive: file segments into existing folders.',
+    model: 'qwen3',
     botName: 'Curatao',
     transcript: '',
     roster: '',

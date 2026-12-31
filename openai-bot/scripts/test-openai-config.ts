@@ -39,20 +39,6 @@ assert.equal(cfg.baseURL, FULL.OPENAI_BASE_URL);
 assert.equal(cfg.model, 'qwen3');
 assert.equal(cfg.apiKey, 'ollama');
 assert.equal(cfg.forceMock, false);
-// Per-bot catalog model wins over the group model.
-assert.equal(
-  resolveOpenAiConfig({ ...FULL, OPENAI_MODEL: 'group', CHATAO_BOT_MODEL: 'bot' }).model,
-  'bot',
-);
-// Per-bot model alone satisfies the model requirement.
-assert.equal(
-  resolveOpenAiConfig({
-    OPENAI_BASE_URL: FULL.OPENAI_BASE_URL,
-    OPENAI_API_KEY: 'k',
-    CHATAO_BOT_MODEL: 'bot',
-  }).model,
-  'bot',
-);
 
 assert.deepEqual(modeOf(FULL), { mode: 'live', model: 'qwen3' });
 
