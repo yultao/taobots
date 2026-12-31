@@ -196,6 +196,7 @@ async function main(): Promise<void> {
       name: `ClaudeSmoke_${tag}`,
       description: 'Smoke claude-code duty',
       capabilities: ['claude-code', 'cli'],
+      model: 'smoke-model',
     },
   });
 

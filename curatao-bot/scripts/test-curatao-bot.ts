@@ -328,10 +328,24 @@ try {
   assert.equal(anthropicCall.anthropicModel, null, 'office: child env does not carry ANTHROPIC_MODEL');
 
   // (8) Explicit mock mode (CLAUDE_MOCK=1) never files.
+  const mockMissingModel = new Curatao({
+    inputDir,
+    outputDir,
+    env: claudeEnv({ CLAUDE_MOCK: '1' }),
+    retryBaseMs: 1_000,
+    now: () => nowMs,
+    log: () => undefined,
+  });
+  const f8missing = segmentFile('aaaa0008m', 'Mock missing model', 'Stay put.');
+  await assert.rejects(
+    () => mockMissingModel.scanOnce(),
+    /database Model is empty/,
+  );
   const mock = new Curatao({
     inputDir,
     outputDir,
     env: claudeEnv({ CLAUDE_MOCK: '1' }),
+    getModel: () => 'qwen3',
     retryBaseMs: 1_000,
     now: () => nowMs,
     log: () => undefined,
@@ -345,6 +359,7 @@ try {
     / {2}error: claude-unavailable/,
   );
   assert.equal(claudeRecords().length, callsBeforeMock, 'mock spawns no claude');
+  assert.equal(existsSync(path.join(inputDir, f8missing)), true, 'empty Model leaves the mock segment');
 
   // Workdir resolution ignores the Chatao export path.
   const home = path.join(dir, 'home');

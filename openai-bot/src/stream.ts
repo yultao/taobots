@@ -1,11 +1,13 @@
 /**
  * OpenAI-compatible chat completions stream + offline mock.
  *
- * Env (all required; set by the launch script or .env, no defaults):
+ * Env (required; set by the launch script or .env, no defaults):
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
  *   OPENAI_API_KEY   — API key for that base URL (local Ollama: "ollama")
- *   OPENAI_MODEL     — group model name
  *   OPENAI_MOCK=1    — force mock stream (offline; config not required)
+ *
+ * The model is not read from the environment. Each turn uses the
+ * database Model. An empty database Model fails clearly.
  */
 import OpenAI from 'openai';
 
@@ -22,20 +24,27 @@ export type CompletionStreamer = (input: {
   systemPrompt?: string;
 }) => AsyncIterable<StreamDelta>;
 
+/** Same message for every model bot when the database Model is empty. */
+export const EMPTY_DATABASE_MODEL =
+  'database Model is empty (set Model in bot detail; no fallback)';
+
+export function requireDatabaseModel(model?: string): string {
+  const value = model?.trim() ?? '';
+  if (!value) throw new Error(EMPTY_DATABASE_MODEL);
+  return value;
+}
+
 export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   apiKey?: string;
   baseURL: string;
-  model: string;
   forceMock: boolean;
 } {
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
   const baseURL = env.OPENAI_BASE_URL?.trim() || '';
-  const model = env.OPENAI_MODEL?.trim() || '';
   const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
   if (!forceMock) {
     const missing: string[] = [];
     if (!baseURL) missing.push('OPENAI_BASE_URL');
-    if (!model) missing.push('OPENAI_MODEL');
     if (!apiKey) missing.push('OPENAI_API_KEY');
     if (missing.length) {
       throw new Error(
@@ -47,7 +56,6 @@ export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   return {
     ...(apiKey ? { apiKey } : {}),
     baseURL: baseURL || '(mock)',
-    model: model || 'mock',
     forceMock,
   };
 }
@@ -68,6 +76,7 @@ export function deskBotName(env: NodeJS.ProcessEnv = process.env): string {
  * One startup line: name, effective URL and model, and whether a
  * credential is set. Never includes the key. Type and runtime stay off
  * the line because the `[openai-bot]` prefix already names them.
+ * The model is the per-bot database value, not a process env.
  */
 export function formatOpenAiStartupLog(opts: {
   name: string;
@@ -76,7 +85,7 @@ export function formatOpenAiStartupLog(opts: {
   const env = opts.env ?? process.env;
   const cfg = resolveOpenAiConfig(env);
   const key = cfg.apiKey ? 'set' : 'unset';
-  const model = cfg.forceMock ? 'mock' : cfg.model;
+  const model = cfg.forceMock ? 'mock' : '(database)';
   return [
     `name=${opts.name}`,
     `baseURL=${cfg.baseURL}`,
@@ -102,15 +111,15 @@ export async function* mockCompletionStream(input: {
 
 export function createOpenAiStreamer(
   env: NodeJS.ProcessEnv = process.env,
-  /** DB-configured model for this bot; wins over OPENAI_MODEL. */
-  modelOverride?: string,
+  /** Database Model for this bot. Required on every turn. */
+  model?: string,
 ): { stream: CompletionStreamer; mode: 'live' | 'mock'; model: string } {
   const cfg = resolveOpenAiConfig(env);
-  if (modelOverride?.trim()) cfg.model = modelOverride.trim();
+  const callModel = requireDatabaseModel(model);
   if (cfg.forceMock) {
     return {
       mode: 'mock',
-      model: 'mock',
+      model: callModel,
       stream: async function* ({ userText }) {
         yield* mockCompletionStream({ userText });
       },
@@ -125,14 +134,13 @@ export function createOpenAiStreamer(
     apiKey,
     baseURL: cfg.baseURL,
   });
-  const model = cfg.model;
 
   return {
     mode: 'live',
-    model,
+    model: callModel,
     stream: async function* ({ userText, systemPrompt }) {
       const stream = await client.chat.completions.create({
-        model,
+        model: callModel,
         stream: true,
         messages: [
           {

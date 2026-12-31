@@ -4,7 +4,7 @@
  * The Claude CLI reads ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, and
  * ANTHROPIC_AUTH_TOKEN. Required unless Claude Code already has a
  * stored login; no defaults. The model is the database value on
- * the turn, passed as `--model` when set.
+ * the turn, passed as `--model`. An empty database Model fails clearly.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
@@ -132,8 +132,19 @@ function systemPrompt(turn: BotTurn): string {
  * files arrive downloaded in the workdir (turn.attachmentContext
  * names them), media path lines in the reply are uploaded/attached.
  */
+/** Same message for every model bot when the database Model is empty. */
+export const EMPTY_DATABASE_MODEL =
+  'database Model is empty (set Model in bot detail; no fallback)';
+
+export function requireDatabaseModel(model?: string): string {
+  const value = model?.trim() ?? '';
+  if (!value) throw new Error(EMPTY_DATABASE_MODEL);
+  return value;
+}
+
 export async function reply(turn: BotTurn): Promise<string> {
   const active = runner();
+  const model = requireDatabaseModel(turn.model);
   const priorSession = await loadRuntimeSession(
     turn.httpUrl,
     turn.token,
@@ -143,7 +154,7 @@ export async function reply(turn: BotTurn): Promise<string> {
     resumed: Boolean(priorSession),
     mode: active.mode,
     stream: active.stream,
-    model: turn.model,
+    model,
   });
   turn.progress({
     kind: 'thinking',
@@ -176,7 +187,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   try {
     for await (const chunk of active.run({
       prompt,
-      ...(turn.model ? { model: turn.model } : {}),
+      model,
       ...(priorSession ? { resumeSessionId: priorSession } : {}),
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;
