@@ -10,7 +10,7 @@ import {
   parsePhotoReply,
   thumbnailCandidates,
 } from '../src/photo-reply.js';
-import { photaoCallModel, photaoConfig, questionFromTurn } from '../src/photao.js';
+import { photaoCallModel, photaoConfig, questionFromTurn, runtime } from '../src/photao.js';
 
 const ROOT = '/Users/yultao/Workspaces/contextao/photos/originals';
 const THUMBS = '/Users/yultao/Workspaces/contextao/photos/thumbnails';
@@ -133,6 +133,16 @@ assert.equal(photaoCallModel(config.model, '  db-photo  '), 'db-photo');
 assert.equal(photaoCallModel(config.model), 'photo');
 assert.equal(photaoCallModel(config.model, ''), 'photo');
 assert.equal(photaoCallModel(config.model, '   '), 'photo');
+
+process.env.OPENAI_BASE_URL = 'http://127.0.0.1:8325/v1';
+process.env.OPENAI_MODEL = 'photo';
+process.env.PHOTAO_ROOT = ROOT;
+process.env.PHOTAO_THUMBNAILS_ROOT = THUMBS;
+const reported = runtime();
+assert.equal(reported.implementation, 'photao-bot');
+assert.equal(reported.baseUrl, 'http://127.0.0.1:8325/v1');
+assert.equal(reported.model, 'photo');
+assert.equal(reported.provider, undefined);
 
 // Mention token is stripped from the question sent to agentao.
 assert.equal(

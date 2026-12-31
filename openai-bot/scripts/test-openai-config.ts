@@ -5,6 +5,7 @@
  * Run: npm test -w @taobots/openai-bot
  */
 import assert from 'node:assert/strict';
+import { runtime } from '../src/openai.js';
 import {
   createOpenAiStreamer,
   deskBotName,
@@ -82,5 +83,16 @@ assert.match(secretLog, /credential=OPENAI_API_KEY/);
 assert.equal(secretLog.includes('secret-openai-key'), false);
 assert.equal(deskBotName({ CHATAO_BOT_NAME: 'Grammar' }), 'Grammar');
 assert.throws(() => deskBotName({}), /CHATAO_BOT_NAME/);
+
+process.env.OPENAI_BASE_URL = FULL.OPENAI_BASE_URL;
+process.env.OPENAI_MODEL = FULL.OPENAI_MODEL;
+process.env.OPENAI_API_KEY = FULL.OPENAI_API_KEY;
+delete process.env.OPENAI_MOCK;
+const reported = runtime();
+assert.equal(reported.implementation, 'openai-bot');
+assert.equal(reported.baseUrl, FULL.OPENAI_BASE_URL);
+assert.equal(reported.model, 'qwen3');
+assert.equal(reported.provider, undefined);
+assert.equal(JSON.stringify(reported).includes('ollama'), false);
 
 console.log('openai-bot config: ok');

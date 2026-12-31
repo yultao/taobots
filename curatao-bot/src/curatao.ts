@@ -725,8 +725,10 @@ function statusText(): string {
 /** Runtime identity announced on register. Secrets and local paths stay out. */
 export function runtime(): BotRuntimeIdentity {
   const probe = createClaudeRunner(runnerEnv());
+  const baseUrl = runnerEnv().ANTHROPIC_BASE_URL?.trim();
   return {
-    implementation: 'claude-code',
+    implementation: 'curatao-bot',
+    ...(baseUrl ? { baseUrl } : {}),
     ...(probe.model ? { model: probe.model } : {}),
     params: { mode: probe.mode, inputDir: resolveInputDir() },
   };
