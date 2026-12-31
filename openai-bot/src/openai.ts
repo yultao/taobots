@@ -1,11 +1,15 @@
 /**
  * OpenAI bot reply. Standing duty comes from startBot or the server row.
- * Base URL and API key stay in OPENAI_*. The database Model on the
- * turn wins; an empty database Model uses OPENAI_MODEL.
+ * Base URL and API key stay in OPENAI_*. The model is the database
+ * Model on the turn. An empty database Model fails clearly.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
-import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
+import {
+  createOpenAiStreamer,
+  requireDatabaseModel,
+  resolveOpenAiConfig,
+} from './stream.js';
 
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = '';
@@ -20,12 +24,10 @@ function streamer(model?: string) {
 /** Runtime identity announced on register. Secrets and local paths stay out. */
 export function runtime(): BotRuntimeIdentity {
   const cfg = resolveOpenAiConfig();
-  const { mode, model } = streamer();
   return {
     implementation: 'openai-bot',
     ...(!cfg.forceMock && cfg.baseURL ? { baseUrl: cfg.baseURL } : {}),
-    ...(model && model !== 'mock' ? { model } : {}),
-    params: { mode },
+    params: { mode: cfg.forceMock ? 'mock' : 'live' },
   };
 }
 
@@ -70,7 +72,9 @@ function attachmentMetadataContext(turn: BotTurn): string {
  * are uploaded/attached by the SDK.
  */
 export async function reply(turn: BotTurn): Promise<string> {
-  const { stream, mode, model } = streamer(turn.model);
+  const cfg = resolveOpenAiConfig();
+  const model = cfg.forceMock ? 'mock' : requireDatabaseModel(turn.model);
+  const { stream, mode } = streamer(cfg.forceMock ? undefined : model);
   turn.progress({
     kind: 'thinking',
     text: mode === 'mock' ? 'Mock streaming…' : `Streaming (${model})…`,

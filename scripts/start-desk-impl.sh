@@ -5,9 +5,10 @@
 #
 #   bash scripts/start-desk.sh
 # Configuration: the config block below (after .env load) is the one
-# place desk URL/model values are set. Bot code has no defaults; a
-# required value missing from shell, .env, and that block fails fast
-# in the bot, naming the variable.
+# place desk URL and credential values are set. Bot code has no
+# defaults; a required value missing from shell, .env, and that block
+# fails fast in the bot, naming the variable. The model is per bot
+# and lives only in the Chatao database.
 #
 # CHATAO_ROOT  chatao checkout for protocol and SDK
 #              (default: ../chatao next to this repo)
@@ -69,12 +70,13 @@ LOG_FILES=()
 STARTED=0
 
 # --- Desk configuration ---------------------------------------------------
-# The one visible place each URL/model value is set. Shell and .env
-# values win; these assignments only fill names still unset or empty.
-# Edit a value here to change the desk's standing configuration.
+# The one visible place each URL and credential value is set. Shell
+# and .env values win; these assignments only fill names still unset
+# or empty. Edit a value here to change the desk's standing
+# configuration. Home and company differ; change this block or .env
+# when the company URL or token differs.
 # Catalog `model:` seeds the database on first create. After that the
-# bot detail Model owns the turn. These OPENAI_* model values remain
-# the process model when a seat's database Model is empty.
+# bot detail Model owns the turn. Start-desk does not set a model.
 # Claude seats and Curatao. Local desk fills Ollama when the URL and
 # credential are unset. A non-empty shell or .env value wins, so the
 # company Mac sets the override in .env. The Claude model is the
@@ -89,15 +91,12 @@ set_config() {
 set_config CHATAO_URL "http://127.0.0.1:8787"
 # OpenAI-compatible seats (grammar, concise, and the other openai bots).
 set_config OPENAI_BASE_URL "http://127.0.0.1:11434/v1"
-set_config OPENAI_MODEL "qwen3"
 set_config OPENAI_API_KEY "ollama"
 # Baotao -> agentao.
 set_config BAOTAO_OPENAI_BASE_URL "http://127.0.0.1:8325/v1"
-set_config BAOTAO_OPENAI_MODEL "projects"
 set_config BAOTAO_OPENAI_API_KEY "ollama"
-# Photao -> agentao photo model. Its key is its own, never Baotao's.
+# Photao -> agentao. Its key is its own, never Baotao's.
 set_config PHOTAO_OPENAI_BASE_URL "http://127.0.0.1:8325/v1"
-set_config PHOTAO_OPENAI_MODEL "photo"
 set_config PHOTAO_OPENAI_API_KEY "ollama"
 set_config PHOTAO_ROOT "$HOME/Workspaces/contextao/photos/originals"
 set_config PHOTAO_THUMBNAILS_ROOT "$HOME/Workspaces/contextao/photos/thumbnails"
@@ -130,6 +129,9 @@ if [[ -z "$CHATAO_PASSWORD" ]]; then
 fi
 export CHATAO_USERNAME CHATAO_PASSWORD
 set_config CHATAO_DISPLAY_NAME "$CHATAO_USERNAME"
+# Model is per bot in the database. Drop leftover process model names
+# so a shell or .env value cannot become a desk-wide model.
+unset OPENAI_MODEL BAOTAO_OPENAI_MODEL PHOTAO_OPENAI_MODEL ANTHROPIC_MODEL
 
 log "health check ${CHATAO_URL}/api/health"
 if ! curl -sf "$CHATAO_URL/api/health" >/dev/null; then
@@ -242,10 +244,11 @@ while IFS=$'\t' read -r kind token room slug key name model; do
   case "$kind" in
     openai)
       start_bg "$workdir" \
-        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
+        env -u OPENAI_MODEL \
+        CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
-        OPENAI_BASE_URL="$OPENAI_BASE_URL" OPENAI_MODEL="$OPENAI_MODEL" \
+        OPENAI_BASE_URL="$OPENAI_BASE_URL" \
         OPENAI_API_KEY="$OPENAI_API_KEY" \
         npm start -w @taobots/openai-bot
       ;;
@@ -256,7 +259,6 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
-        OPENAI_MODEL="$BAOTAO_OPENAI_MODEL" \
         OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
         npm start -w @taobots/openai-bot
       ;;
@@ -267,7 +269,6 @@ while IFS=$'\t' read -r kind token room slug key name model; do
         CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$PHOTAO_OPENAI_BASE_URL" \
-        OPENAI_MODEL="$PHOTAO_OPENAI_MODEL" \
         OPENAI_API_KEY="$PHOTAO_OPENAI_API_KEY" \
         PHOTAO_ROOT="$PHOTAO_ROOT" \
         PHOTAO_THUMBNAILS_ROOT="$PHOTAO_THUMBNAILS_ROOT" \

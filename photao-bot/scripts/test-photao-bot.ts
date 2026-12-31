@@ -116,7 +116,7 @@ assert.ok(mixedReply.split('\n').includes(`${THUMBS}/2026/sample/sample-city-nig
 // Config is required, no defaults: missing env fails fast naming it.
 assert.throws(
   () => photaoConfig({}),
-  /OPENAI_BASE_URL, OPENAI_MODEL, PHOTAO_ROOT, PHOTAO_THUMBNAILS_ROOT/,
+  /OPENAI_BASE_URL, PHOTAO_ROOT, PHOTAO_THUMBNAILS_ROOT/,
 );
 const config = photaoConfig({
   OPENAI_BASE_URL: 'http://127.0.0.1:8325/v1',
@@ -125,14 +125,14 @@ const config = photaoConfig({
   PHOTAO_THUMBNAILS_ROOT: THUMBS,
 });
 assert.equal(config.baseUrl, 'http://127.0.0.1:8325/v1');
-assert.equal(config.model, 'photo');
+assert.equal('model' in config, false);
 assert.equal(config.root, ROOT);
 assert.equal(config.thumbnailsRoot, THUMBS);
-assert.equal(photaoCallModel(config.model, 'db-photo'), 'db-photo');
-assert.equal(photaoCallModel(config.model, '  db-photo  '), 'db-photo');
-assert.equal(photaoCallModel(config.model), 'photo');
-assert.equal(photaoCallModel(config.model, ''), 'photo');
-assert.equal(photaoCallModel(config.model, '   '), 'photo');
+assert.equal(photaoCallModel('db-photo'), 'db-photo');
+assert.equal(photaoCallModel('  db-photo  '), 'db-photo');
+assert.throws(() => photaoCallModel(), /database Model is empty/);
+assert.throws(() => photaoCallModel(''), /database Model is empty/);
+assert.throws(() => photaoCallModel('   '), /database Model is empty/);
 
 process.env.OPENAI_BASE_URL = 'http://127.0.0.1:8325/v1';
 process.env.OPENAI_MODEL = 'photo';
@@ -141,7 +141,7 @@ process.env.PHOTAO_THUMBNAILS_ROOT = THUMBS;
 const reported = runtime();
 assert.equal(reported.implementation, 'photao-bot');
 assert.equal(reported.baseUrl, 'http://127.0.0.1:8325/v1');
-assert.equal(reported.model, 'photo');
+assert.equal(reported.model, undefined);
 assert.equal(reported.provider, undefined);
 
 // Mention token is stripped from the question sent to agentao.

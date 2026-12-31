@@ -5,7 +5,8 @@
  *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
  *
  * Live path (OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL).
+ *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_API_KEY).
+ *   The model is the database Model on the created bot.
  *
  * If the server is unreachable: exit 0 with an honest SKIP.
  *
@@ -216,7 +217,9 @@ async function main(): Promise<void> {
     }
   });
 
-  const { mode, model: modelName } = createOpenAiStreamer();
+  const { mode, model: modelName } = wantLive
+    ? { mode: 'live' as const, model: '(database)' }
+    : createOpenAiStreamer();
   const bot = await startBot({
     url: `${WS_BASE}/ws`,
     httpUrl: BASE,

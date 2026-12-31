@@ -23,8 +23,8 @@
  *   With a stored Claude Code login, ANTHROPIC_* may stay unset and the
  *   login is used. Without one, ANTHROPIC_BASE_URL and a credential
  *   (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) are required.
- *   The model is not read from the environment. A turn passes
- *   `--model` only when the database model on that turn is set.
+ *   The model is not read from the environment. A live turn passes
+ *   `--model` with the database Model. An empty database Model fails.
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -69,7 +69,7 @@ export type ClaudeDelta = {
 
 export type ClaudeTurnInput = {
   prompt: string;
-  /** Database model for this bot. Passed as `--model` when set. */
+  /** Database model for this bot. Required on a live turn. */
   model?: string;
   /** Prior Claude `session_id` from JSON / stream-json (maps to `-r`). */
   resumeSessionId?: string;
@@ -262,7 +262,7 @@ export function formatClaudeStartupLog(opts: {
  * Child process env for one Claude spawn: inherit the process env
  * and fail fast on missing configuration. ANTHROPIC_MODEL is removed
  * so the CLI cannot take a model from the environment. The turn
- * passes `--model` when the database model is set.
+ * passes `--model` with the database Model.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
@@ -399,7 +399,7 @@ export function buildClaudeArgs(
      * (thinking_delta / text_delta). Default: true for stream-json.
      */
     includePartialMessages?: boolean;
-    /** When set, pass `--model <name>`. */
+    /** Database Model. Live turns require this and pass `--model`. */
     model?: string;
   },
 ): string[] {
@@ -1168,13 +1168,18 @@ export function createClaudeRunner(
     model,
     run(input) {
       const modelArg = input.model?.trim();
+      if (!modelArg) {
+        throw new Error(
+          'database Model is empty (set Model in bot detail; no fallback)',
+        );
+      }
       const args = buildClaudeArgs(input, {
         outputFormat,
         allowedTools,
         dangerouslySkipPermissions,
         verbose,
         includePartialMessages: stream,
-        ...(modelArg ? { model: modelArg } : {}),
+        model: modelArg,
       });
       const childEnv = buildClaudeChildEnv(env);
 

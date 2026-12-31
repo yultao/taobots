@@ -75,7 +75,7 @@ export interface CurataoOptions {
   createRunner?: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   /** Standing duty from the server bots row, included in the prompt. */
   getDuty?: () => string;
-  /** Database model from the mention turn. Passed as `--model` when set. */
+  /** Database model from the mention turn. Required on a live filing call. */
   getModel?: () => string | undefined;
   /** First retry delay after a model failure; doubles per attempt. */
   retryBaseMs?: number;
@@ -469,6 +469,11 @@ export class Curatao {
     if (runner.mode === 'mock') {
       return { kind: 'error', error: 'claude-unavailable', modelLabel };
     }
+    if (!turnModel) {
+      throw new Error(
+        'database Model is empty (set Model in bot detail; no fallback)',
+      );
+    }
     const duty = this.getDuty?.().trim();
     const prompt = [
       ...(duty ? ['STANDING DUTY (from the server bots row):', duty, ''] : []),
@@ -489,7 +494,7 @@ export class Curatao {
     try {
       for await (const delta of runner.run({
         prompt,
-        ...(turnModel ? { model: turnModel } : {}),
+        model: turnModel,
       })) {
         if (delta.text) text = delta.text;
         if (delta.done) break;
@@ -738,11 +743,19 @@ export function runtime(): BotRuntimeIdentity {
 export async function reply(turn: BotTurn): Promise<string> {
   dutyText = turn.duty;
   modelText = turn.model?.trim() || undefined;
+  const probe = createClaudeRunner(runnerEnv());
+  if (probe.mode !== 'mock' && !modelText) {
+    throw new Error(
+      'database Model is empty (set Model in bot detail; no fallback)',
+    );
+  }
   const active = instance();
   try {
     await active.fileOnMention();
   } catch (err) {
-    active.lastAction = `filing failed: ${err instanceof Error ? err.message : String(err)}`;
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes('database Model is empty')) throw err;
+    active.lastAction = `filing failed: ${message}`;
     console.error(`[curatao] ${active.lastAction}`);
   }
   return statusText();

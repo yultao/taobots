@@ -1,16 +1,16 @@
 /**
  * Photao core: the photo-finder bot for the private Robotao room.
  * Like Baotao it is a thin client to agentao's OpenAI-compatible
- * API. The model is the database Model on the turn when set;
- * otherwise OPENAI_MODEL. The reply is shaped for the room:
+ * API. The model is the database Model on the turn. An empty
+ * database Model fails clearly. The reply is shaped for the room:
  * candidates are root-checked, the mirrored thumbnail preview is
  * attached, and the original is only named — never uploaded.
  *
  * Config stays in the bot process environment, set at launch:
- * OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY point at
- * agentao, PHOTAO_ROOT is the originals tree on this machine, and
- * PHOTAO_THUMBNAILS_ROOT is the mirrored thumbnails tree. All
- * required; missing config fails fast naming the variable.
+ * OPENAI_BASE_URL / OPENAI_API_KEY point at agentao, PHOTAO_ROOT
+ * is the originals tree on this machine, and PHOTAO_THUMBNAILS_ROOT
+ * is the mirrored thumbnails tree. All required; missing config
+ * fails fast naming the variable.
  */
 import fs from 'node:fs';
 import type { BotRuntimeIdentity } from '@chatao/protocol';
@@ -23,20 +23,21 @@ export const duty = '';
 
 export interface PhotaoConfig {
   baseUrl: string;
-  model: string;
   apiKey: string;
   root: string;
   thumbnailsRoot: string;
 }
 
+/** Same message for every model bot when the database Model is empty. */
+export const EMPTY_DATABASE_MODEL =
+  'database Model is empty (set Model in bot detail; no fallback)';
+
 export function photaoConfig(env: NodeJS.ProcessEnv = process.env): PhotaoConfig {
   const baseUrl = env.OPENAI_BASE_URL?.trim() || '';
-  const model = env.OPENAI_MODEL?.trim() || '';
   const root = env.PHOTAO_ROOT?.trim() || '';
   const thumbnailsRoot = env.PHOTAO_THUMBNAILS_ROOT?.trim() || '';
   const missing: string[] = [];
   if (!baseUrl) missing.push('OPENAI_BASE_URL');
-  if (!model) missing.push('OPENAI_MODEL');
   if (!root) missing.push('PHOTAO_ROOT');
   if (!thumbnailsRoot) missing.push('PHOTAO_THUMBNAILS_ROOT');
   if (missing.length) {
@@ -47,17 +48,17 @@ export function photaoConfig(env: NodeJS.ProcessEnv = process.env): PhotaoConfig
   }
   return {
     baseUrl: baseUrl.replace(/\/$/, ''),
-    model,
     apiKey: env.OPENAI_API_KEY?.trim() || '',
     root,
     thumbnailsRoot,
   };
 }
 
-/** Database Model on the turn wins. Empty database Model uses OPENAI_MODEL. */
-export function photaoCallModel(envModel: string, turnModel?: string): string {
-  const fromTurn = turnModel?.trim();
-  return fromTurn || envModel;
+/** Database Model on the turn. Empty database Model fails clearly. */
+export function photaoCallModel(turnModel?: string): string {
+  const value = turnModel?.trim() ?? '';
+  if (!value) throw new Error(EMPTY_DATABASE_MODEL);
+  return value;
 }
 
 /** Runtime identity announced on register. Secrets and paths stay out. */
@@ -66,7 +67,6 @@ export function runtime(): BotRuntimeIdentity {
   return {
     implementation: 'photao-bot',
     baseUrl: cfg.baseUrl,
-    model: cfg.model,
   };
 }
 
@@ -101,7 +101,7 @@ function completionText(body: ChatCompletion): string {
  */
 export async function reply(turn: BotTurn): Promise<string> {
   const config = photaoConfig();
-  const model = photaoCallModel(config.model, turn.model);
+  const model = photaoCallModel(turn.model);
   const question = questionFromTurn(turn.text) || turn.text.trim();
   turn.progress({
     kind: 'thinking',

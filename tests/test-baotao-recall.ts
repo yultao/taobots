@@ -159,6 +159,7 @@ try {
       description: baotaoDuty,
       capabilities: ['chat'],
       autoAct: 'always',
+      model: 'projects',
     },
   });
   assert.equal(createdBot.status, 201, `create bot failed: ${JSON.stringify(createdBot.json)}`);
@@ -188,7 +189,6 @@ try {
     CHATAO_ROOM_ID: room.id,
     CHATAO_URL: serverBase,
     OPENAI_BASE_URL: agentaoBase,
-    OPENAI_MODEL: 'projects',
     OPENAI_API_KEY: 'ollama',
   }, deskRoot);
   await new Promise((resolve) => setTimeout(resolve, 2_000));

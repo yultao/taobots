@@ -263,14 +263,22 @@ const jsonEnv = isolatedEnv(fakeDir, {
   ANTHROPIC_MODEL: 'qwen3',
   CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret-must-not-appear',
 });
-const jsonRun = await collectCliLogs(jsonEnv, 'hello world');
+let emptyModelFailed = false;
+try {
+  await collectCliLogs(jsonEnv, 'hello world');
+} catch (err) {
+  emptyModelFailed = /database Model is empty/.test(err instanceof Error ? err.message : String(err));
+}
+assert(emptyModelFailed, 'empty database model fails clearly');
+
+const jsonRun = await collectCliLogs(jsonEnv, 'hello world', 'qwen3');
 assert(jsonRun.text === 'json-ok', 'json spawn still returns the fake CLI result');
 assert(jsonRun.logs.length === 1, 'json spawn prints one command line');
 assert(
-  jsonRun.logs[0] === `[claude-bot] cli ${jsonBin} -p "hello world" --output-format json`,
+  jsonRun.logs[0] === `[claude-bot] cli ${jsonBin} -p "hello world" --output-format json --model qwen3`,
   'json spawn prints the full command line',
 );
-assert(!jsonRun.logs[0]!.includes('--model'), 'empty database model does not pass --model');
+assert(jsonRun.logs[0]!.includes('--model qwen3'), 'database model is passed as --model');
 assert(!jsonRun.logs[0]!.includes('sk-secret-must-not-appear'), 'json command log omits the api key');
 assert(!jsonRun.logs[0]!.includes('token-secret-must-not-appear'), 'json command log omits the auth token');
 assert(!jsonRun.logs[0]!.includes('oauth-secret-must-not-appear'), 'json command log omits the oauth token');
@@ -284,15 +292,23 @@ const streamEnv = {
   CLAUDE_BIN: streamBin,
   CLAUDE_STREAM: '1',
 };
-const streamRun = await collectCliLogs(streamEnv, 'resume please');
+let emptyStreamFailed = false;
+try {
+  await collectCliLogs(streamEnv, 'resume please');
+} catch (err) {
+  emptyStreamFailed = /database Model is empty/.test(err instanceof Error ? err.message : String(err));
+}
+assert(emptyStreamFailed, 'empty database model fails clearly on a stream turn');
+
+const streamRun = await collectCliLogs(streamEnv, 'resume please', 'qwen3');
 assert(streamRun.text === 'stream-ok', 'stream spawn still returns the fake CLI result');
 assert(streamRun.logs.length === 1, 'stream spawn prints one command line');
 assert(
   streamRun.logs[0] ===
-    `[claude-bot] cli ${streamBin} -p "resume please" --output-format stream-json --verbose --include-partial-messages`,
+    `[claude-bot] cli ${streamBin} -p "resume please" --output-format stream-json --verbose --include-partial-messages --model qwen3`,
   'stream spawn prints the full command line',
 );
-assert(!streamRun.logs[0]!.includes('--model'), 'empty database model does not pass --model');
+assert(streamRun.logs[0]!.includes('--model qwen3'), 'stream turn passes the database model');
 assert(!streamRun.logs[0]!.includes('sk-secret-must-not-appear'), 'stream command log omits the api key');
 
 const modeledRun = await collectCliLogs(streamEnv, 'use db model', 'qwen3');

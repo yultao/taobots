@@ -98,9 +98,15 @@ assert.match(startSrc, /reconcile desk-state\.json against server/);
 assert.doesNotMatch(startSrc, /started bot/);
 assert.match(startSrc, /READY -/);
 assert.match(startSrc, /set_config CHATAO_URL "http:\/\/127\.0\.0\.1:8787"/);
-assert.match(startSrc, /set_config OPENAI_MODEL "qwen3"/);
-assert.match(startSrc, /set_config BAOTAO_OPENAI_MODEL "projects"/);
-assert.match(startSrc, /set_config PHOTAO_OPENAI_MODEL "photo"/);
+assert.doesNotMatch(startSrc, /set_config OPENAI_MODEL/);
+assert.doesNotMatch(startSrc, /set_config BAOTAO_OPENAI_MODEL/);
+assert.doesNotMatch(startSrc, /set_config PHOTAO_OPENAI_MODEL/);
+assert.match(startSrc, /set_config OPENAI_BASE_URL "http:\/\/127\.0\.0\.1:11434\/v1"/);
+assert.match(startSrc, /set_config OPENAI_API_KEY "ollama"/);
+assert.match(startSrc, /set_config BAOTAO_OPENAI_BASE_URL "http:\/\/127\.0\.0\.1:8325\/v1"/);
+assert.match(startSrc, /set_config BAOTAO_OPENAI_API_KEY "ollama"/);
+assert.match(startSrc, /set_config PHOTAO_OPENAI_BASE_URL "http:\/\/127\.0\.0\.1:8325\/v1"/);
+assert.match(startSrc, /set_config PHOTAO_OPENAI_API_KEY "ollama"/);
 assert.match(startSrc, /set_config ANTHROPIC_BASE_URL "http:\/\/127\.0\.0\.1:11434"/);
 assert.match(startSrc, /set_config ANTHROPIC_AUTH_TOKEN "ollama"/);
 assert.match(startSrc, /ANTHROPIC_AUTH_TOKEN:-\}" && -z "\$\{ANTHROPIC_API_KEY/);
@@ -132,7 +138,8 @@ assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/exportao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/photao-bot\/src\/index\.ts/);
-assert.match(startSrc, /OPENAI_MODEL="\$PHOTAO_OPENAI_MODEL"/);
+assert.doesNotMatch(startSrc, /OPENAI_MODEL="/);
+assert.match(startSrc, /env -u OPENAI_MODEL/);
 assert.match(startSrc, /PHOTAO_ROOT/);
 assert.match(startSrc, /\$DESK\/claude-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/scripts\/write-mcp-config\.ts/);
@@ -298,12 +305,12 @@ elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao-bot ]]; then
   [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && cred=ANTHROPIC_AUTH_TOKEN
   [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && cred=ANTHROPIC_API_KEY
   printf '[%s] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-(unset)}" "\${ANTHROPIC_MODEL:-(unset)}" "\$cred"
+    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-(unset)}" "(database)" "\$cred"
 else
   cred=none
   [[ -n "\${OPENAI_API_KEY:-}" ]] && cred=OPENAI_API_KEY
   printf '[openai-bot] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-(unset)}" "\${OPENAI_MODEL:-(unset)}" "\$cred"
+    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-(unset)}" "(database)" "\$cred"
 fi
 exec sleep 60
 `;
@@ -399,6 +406,9 @@ async function main() {
     assert.match(firstDump, /^ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:11434$/m);
     assert.match(firstDump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
     assert.doesNotMatch(firstDump, /^ANTHROPIC_MODEL=.+$/m);
+    assert.doesNotMatch(firstDump, /^OPENAI_MODEL=.+$/m);
+    assert.match(firstOut, /name=Grammar .*model=\(database\)/);
+    assert.match(firstOut, /name=Product .*model=\(database\)/);
     assert.doesNotMatch(firstOut, /type=/);
     assert.doesNotMatch(firstOut, /runtime=/);
     const firstStartupLines = firstOut.split('\n').filter((line) =>
@@ -491,17 +501,19 @@ async function main() {
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
     assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*credential=OPENAI_API_KEY/);
-    assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*baseURL=https:\/\/api\.anthropic\.com .*model=desk-claude-model/);
+    assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*baseURL=https:\/\/api\.anthropic\.com .*model=\(database\)/);
+    assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*model=\(database\)/);
     assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*credential=ANTHROPIC_API_KEY/);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
     assert.equal(fromFileOut.includes('desk-secret-claude-key'), false);
     const dump = readFileSync(envDump, 'utf8');
-    assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
+    assert.doesNotMatch(dump, /^OPENAI_MODEL=.+$/m);
+    assert.doesNotMatch(dump, /^BAOTAO_OPENAI_MODEL=.+$/m);
+    assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=.+$/m);
+    assert.match(dump, /^OPENAI_BASE_URL=http:\/\/127\.0\.0\.1:9\/v1$/m);
     assert.match(dump, /^ANTHROPIC_BASE_URL=https:\/\/api\.anthropic\.com$/m);
     assert.match(dump, /^ANTHROPIC_API_KEY=desk-secret-claude-key$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
-    assert.match(dump, /^ANTHROPIC_MODEL=desk-claude-model$/m);
-    assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
     assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Grammar$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Product$/m);
@@ -510,7 +522,6 @@ async function main() {
     assert.match(dump, /^CHATAO_BOT_NAME=Exportao$/m);
     assert.match(dump, /^CHATAO_BOT_NAME=Baotao$/m);
     assert.doesNotMatch(dump, /^CHATAO_BOT_MODEL=.+$/m);
-    assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=from-chatao$/m);
 
@@ -532,10 +543,10 @@ async function main() {
     assert.match(overrideOut, /reconcile desk-state\.json against server/);
     assert.match(overrideOut, /provision: desk already matches the server; nothing to fix/);
     const overrideDump = readFileSync(envDump, 'utf8');
-    assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
+    assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=.+$/m);
+    assert.doesNotMatch(overrideDump, /^ANTHROPIC_MODEL=.+$/m);
     assert.match(overrideDump, /^ANTHROPIC_BASE_URL=https:\/\/company\.example$/m);
     assert.match(overrideDump, /^ANTHROPIC_AUTH_TOKEN=from-shell-token$/m);
-    assert.match(overrideDump, /^ANTHROPIC_MODEL=from-shell$/m);
     assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=from-file$/m);
     assert.doesNotMatch(overrideDump, /^ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:11434$/m);
     assert.doesNotMatch(overrideDump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);

@@ -9,7 +9,7 @@ if (!botName) {
 }
 const config = photaoConfig();
 console.log(
-  `[photao-bot] name=${botName} baseUrl=${config.baseUrl} model=${config.model} ` +
+  `[photao-bot] name=${botName} baseUrl=${config.baseUrl} model=(database) ` +
     `apiKey=${config.apiKey ? 'set' : 'unset'} root=${config.root}`,
 );
 
