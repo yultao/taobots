@@ -5,6 +5,7 @@ id: bot_seed_polish
 name: "Polish"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "final polish"
   - "tone and clarity"

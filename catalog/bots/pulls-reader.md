@@ -5,6 +5,7 @@ id: bot_seed_pulls_reader
 name: "Reader"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "diff text and change inventory"
 ---

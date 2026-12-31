@@ -5,6 +5,7 @@ id: bot_seed_dispatcher
 name: "Dispatcher"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "restate and assign sub-questions"
 ---

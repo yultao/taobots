@@ -5,6 +5,7 @@ id: bot_seed_photao
 name: "Photao"
 autoAct: mention
 runtime: photao
+model: photo
 capabilities:
   - "photo finding in the user's photo archive"
 ---

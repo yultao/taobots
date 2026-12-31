@@ -1,10 +1,10 @@
 /**
  * Photao core: the photo-finder bot for the private Robotao room.
  * Like Baotao it is a thin client to agentao's OpenAI-compatible
- * API, but it calls the `photo` model (Baotao calls `projects`)
- * and shapes the structured answer for the room: candidates are
- * root-checked, the mirrored thumbnail preview is attached, and
- * the original is only named — never uploaded.
+ * API. The model is the database Model on the turn when set;
+ * otherwise OPENAI_MODEL. The reply is shaped for the room:
+ * candidates are root-checked, the mirrored thumbnail preview is
+ * attached, and the original is only named — never uploaded.
  *
  * Config stays in the bot process environment, set at launch:
  * OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY point at
@@ -54,6 +54,12 @@ export function photaoConfig(env: NodeJS.ProcessEnv = process.env): PhotaoConfig
   };
 }
 
+/** Database Model on the turn wins. Empty database Model uses OPENAI_MODEL. */
+export function photaoCallModel(envModel: string, turnModel?: string): string {
+  const fromTurn = turnModel?.trim();
+  return fromTurn || envModel;
+}
+
 /** Runtime identity announced on register. Secrets and paths stay out. */
 export function runtime(): BotRuntimeIdentity {
   return {
@@ -87,18 +93,19 @@ function completionText(body: ChatCompletion): string {
 }
 
 /**
- * When chatao asks Photao to act, ask agentao's photo model and
- * return the shaped reply. Thumbnail path lines in the reply are
+ * When chatao asks Photao to act, ask agentao and return the
+ * shaped reply. Thumbnail path lines in the reply are
  * uploaded/attached by the SDK. Agentao being down is stated
  * plainly — no fake recall, same rule as Baotao.
  */
 export async function reply(turn: BotTurn): Promise<string> {
   const config = photaoConfig();
+  const model = photaoCallModel(config.model, turn.model);
   const question = questionFromTurn(turn.text) || turn.text.trim();
   turn.progress({
     kind: 'thinking',
-    text: `Asking the photo model (${config.model})…`,
-    data: { model: config.model },
+    text: `Asking the photo model (${model})…`,
+    data: { model },
   });
 
   let answer: string;
@@ -112,7 +119,7 @@ export async function reply(turn: BotTurn): Promise<string> {
           : {}),
       },
       body: JSON.stringify({
-        model: config.model,
+        model,
         messages: [{ role: 'user', content: question }],
         stream: false,
       }),

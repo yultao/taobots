@@ -5,6 +5,7 @@ id: bot_seed_chinese
 name: "Chinese"
 autoAct: always
 runtime: openai
+model: qwen3
 capabilities:
   - "translate to Chinese"
 ---

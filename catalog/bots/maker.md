@@ -5,6 +5,7 @@ id: bot_seed_maker
 name: "Maker"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "produce the deliverable"
   - "revise from feedback"

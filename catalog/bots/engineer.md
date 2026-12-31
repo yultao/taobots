@@ -5,6 +5,7 @@ id: bot_seed_engineer
 name: "Engineer"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "end-to-end implementation"
   - "running product"

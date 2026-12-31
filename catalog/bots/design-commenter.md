@@ -5,6 +5,7 @@ id: bot_seed_design_commenter
 name: "Commenter"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "expert design judgment as paste-ready severity-tagged comments"
 ---

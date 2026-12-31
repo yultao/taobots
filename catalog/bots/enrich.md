@@ -5,6 +5,7 @@ id: bot_seed_enrich
 name: "Enrich"
 autoAct: always
 runtime: openai
+model: qwen3
 capabilities:
   - "richer vocabulary"
   - "more expressive phrasing"

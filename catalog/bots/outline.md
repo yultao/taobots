@@ -5,6 +5,7 @@ id: bot_seed_outline
 name: "Outline"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "structure and outline"
   - "section plan"

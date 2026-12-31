@@ -5,6 +5,7 @@ id: bot_seed_reviewer
 name: "Reviewer"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "risks and gaps"
   - "final summary"

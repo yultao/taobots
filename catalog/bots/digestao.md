@@ -5,6 +5,7 @@ id: bot_seed_digestao
 name: "Digestao"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "daily digest of the day's room activity"
 ---

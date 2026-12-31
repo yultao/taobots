@@ -5,6 +5,7 @@ id: bot_seed_moderator
 name: "Moderator"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "discussion host"
   - "topic framing and closing"

@@ -10,7 +10,7 @@ import {
   parsePhotoReply,
   thumbnailCandidates,
 } from '../src/photo-reply.js';
-import { photaoConfig, questionFromTurn } from '../src/photao.js';
+import { photaoCallModel, photaoConfig, questionFromTurn } from '../src/photao.js';
 
 const ROOT = '/Users/yultao/Workspaces/contextao/photos/originals';
 const THUMBS = '/Users/yultao/Workspaces/contextao/photos/thumbnails';
@@ -128,6 +128,11 @@ assert.equal(config.baseUrl, 'http://127.0.0.1:8325/v1');
 assert.equal(config.model, 'photo');
 assert.equal(config.root, ROOT);
 assert.equal(config.thumbnailsRoot, THUMBS);
+assert.equal(photaoCallModel(config.model, 'db-photo'), 'db-photo');
+assert.equal(photaoCallModel(config.model, '  db-photo  '), 'db-photo');
+assert.equal(photaoCallModel(config.model), 'photo');
+assert.equal(photaoCallModel(config.model, ''), 'photo');
+assert.equal(photaoCallModel(config.model, '   '), 'photo');
 
 // Mention token is stripped from the question sent to agentao.
 assert.equal(

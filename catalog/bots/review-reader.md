@@ -5,6 +5,7 @@ id: bot_seed_review_reader
 name: "Reader"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "writeup text and claims inventory"
 ---

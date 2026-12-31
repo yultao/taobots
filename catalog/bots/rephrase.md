@@ -5,6 +5,7 @@ id: bot_seed_rephrase
 name: "Rephrase"
 autoAct: always
 runtime: openai
+model: qwen3
 capabilities:
   - "alternative phrasings"
   - "different tones"

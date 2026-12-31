@@ -5,6 +5,7 @@ id: bot_seed_conflict
 name: "Conflict"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "clash with the product and prior decisions"
 ---

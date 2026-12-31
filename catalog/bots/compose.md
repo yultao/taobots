@@ -5,6 +5,7 @@ id: bot_seed_compose
 name: "Compose"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "draft the full text"
 ---

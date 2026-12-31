@@ -5,6 +5,7 @@ id: bot_seed_researcher
 name: "Researcher"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "evidence and numbers"
   - "sources and dates"

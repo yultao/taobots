@@ -5,6 +5,7 @@ id: bot_seed_english
 name: "English"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "translate to English"
 ---

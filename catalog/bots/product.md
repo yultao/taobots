@@ -5,6 +5,7 @@ id: bot_seed_product
 name: "Product"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "need analysis and problem framing"
   - "scope and outcome definition"

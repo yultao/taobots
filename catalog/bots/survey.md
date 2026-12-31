@@ -5,6 +5,7 @@ id: bot_seed_survey
 name: "Survey"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "scope and definitions"
   - "boundaries and constraints"

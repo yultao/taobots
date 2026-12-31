@@ -5,6 +5,7 @@ id: bot_seed_design_reader
 name: "Reader"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "design text and structure inventory"
 ---

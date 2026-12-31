@@ -20,7 +20,15 @@ const catalogBots = readdirSync(path.join(desk, 'catalog/bots'))
     const raw = readFileSync(path.join(desk, 'catalog/bots', file), 'utf8');
     const front = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
     const field = (name: string) => front.match(new RegExp(`^${name}:\\s*(.+)$`, 'm'))?.[1]?.trim();
-    return { file, key: field('key'), id: field('id'), runtime: field('runtime'), duty: raw };
+    return {
+      file,
+      key: field('key'),
+      id: field('id'),
+      name: field('name')?.replace(/^"|"$/g, ''),
+      runtime: field('runtime'),
+      model: field('model'),
+      duty: raw.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/\n+$/, ''),
+    };
   });
 const catalogRooms = readdirSync(path.join(desk, 'catalog/rooms'))
   .filter((file) => file.endsWith('.json'))
@@ -33,10 +41,14 @@ const startSrc = readFileSync(path.join(desk, 'scripts/start-desk-impl.sh'), 'ut
 const provisionSrc = readFileSync(path.join(desk, 'scripts/provision.mjs'), 'utf8');
 assert.match(provisionSrc, /source of truth/);
 assert.match(provisionSrc, /\/api\/bots\/\$\{botId\}\/tokens/);
+assert.match(provisionSrc, /Seed only: catalog model sets the DB value at creation/);
+assert.match(provisionSrc, /existing bots keep their DB model/);
+assert.match(provisionSrc, /\.\.\.\(spec\.model \? \{ model: spec\.model \} : \{\}\)/);
+assert.match(provisionSrc, /body: \{ name: spec\.name, description: next \}/);
 assert.doesNotMatch(provisionSrc, /exportao-\*|leftover/);
 assert.equal(existsSync(path.join(desk, 'scripts/launch.json')), false, 'no launch.json');
 for (const bot of catalogBots) {
-  assert.ok(bot.key && bot.id, `${bot.file} has key and id`);
+  assert.ok(bot.key && bot.id && bot.name, `${bot.file} has key, id, and name`);
   assert.ok(
     ['openai', 'agentao', 'claude', 'curatao', 'watcher', 'exportao', 'photao'].includes(bot.runtime ?? ''),
     `${bot.file} runtime is a known launch group`,
@@ -44,6 +56,15 @@ for (const bot of catalogBots) {
   assert.doesNotMatch(bot.duty, /questioner/i, `${bot.file} has no questioner`);
   // Generic room protocol lives in the runtime system prompts, not duties.
   assert.doesNotMatch(bot.duty, /Protocol wakes you|A peer @ copies|Never post blank-only/, bot.file);
+  if (bot.runtime === 'openai' || bot.runtime === 'claude' || bot.runtime === 'curatao') {
+    assert.equal(bot.model, 'qwen3', `${bot.file} catalog model seeds qwen3`);
+  } else if (bot.runtime === 'agentao') {
+    assert.equal(bot.model, 'projects', `${bot.file} catalog model seeds projects`);
+  } else if (bot.runtime === 'photao') {
+    assert.equal(bot.model, 'photo', `${bot.file} catalog model seeds photo`);
+  } else {
+    assert.equal(bot.model, undefined, `${bot.file} has no catalog model`);
+  }
 }
 assert.deepEqual(
   catalogBots.filter((bot) => bot.runtime === 'exportao').map((bot) => bot.key),
@@ -161,6 +182,7 @@ async function startMockApi() {
         name: body.name,
         description: body.description,
         capabilities: body.capabilities,
+        ...(typeof body.model === 'string' ? { model: body.model } : {}),
         rooms: [],
       });
       return json(res, 201, { bot: { id }, token: `bot-secret-token-${id}` });
@@ -533,6 +555,21 @@ async function main() {
       assert.ok(mock.store.bots.some((b) => b.id === entry.id), `${key} id is live`);
     }
     assert.equal(rebuilt.stdout.includes('bot-secret-token-'), false);
+    for (const spec of catalogBots) {
+      const live = mock.store.bots.find((bot) => bot.id === rebuiltState.bots[spec.key ?? '']?.id);
+      assert.ok(live, `${spec.key} exists after first create`);
+      if (spec.model) {
+        assert.equal(live.model, spec.model, `${spec.key} first create writes catalog model`);
+      } else {
+        assert.equal(live.model, undefined, `${spec.key} first create writes no model`);
+      }
+    }
+    const grammar = mock.store.bots.find((bot) => bot.name === 'Grammar');
+    assert.ok(grammar, 'Grammar exists');
+    grammar.model = '';
+    const keptEmpty = await provisionOnly();
+    assert.equal(keptEmpty.status, 0, keptEmpty.stderr);
+    assert.equal(grammar.model, '', 'provision does not rewrite an existing empty Model');
 
     // Cache deleted, server intact: bots/rooms/flows are adopted by
     // name+duty / name, fresh tokens minted, nothing duplicated.
