@@ -88,6 +88,24 @@ async function persistTurn(opts: {
   }
 }
 
+/**
+ * Start line shown while Claude is thinking. The model token is the
+ * database value on the turn (`bots.model`). Empty model omits the
+ * name; this line never invents a model and never says `default`.
+ */
+export function thinkingStartSummary(opts: {
+  resumed: boolean;
+  mode: string;
+  stream: boolean;
+  model?: string | undefined;
+}): string {
+  const model = opts.model?.trim();
+  const modePart = opts.resumed ? `resuming ${opts.mode}` : opts.mode;
+  const streamPart = opts.stream ? ', stream' : '';
+  const modelPart = model ? `, ${model}` : '';
+  return `Thinking… (${modePart}${streamPart}${modelPart})`;
+}
+
 function systemPrompt(turn: BotTurn): string {
   return [
     `You are ${turn.botName} in a Chatao room.`,
@@ -119,11 +137,12 @@ export async function reply(turn: BotTurn): Promise<string> {
     turn.token,
     turn.roomId,
   );
-  const startSummary = priorSession
-    ? `Thinking… (resuming ${active.mode}${active.stream ? ', stream' : ''})`
-    : `Thinking… (${active.mode}${active.stream ? ', stream' : ''}${
-        turn.model ? `, ${turn.model}` : ''
-      })`;
+  const startSummary = thinkingStartSummary({
+    resumed: Boolean(priorSession),
+    mode: active.mode,
+    stream: active.stream,
+    model: turn.model,
+  });
   turn.progress({
     kind: 'thinking',
     text: startSummary,
