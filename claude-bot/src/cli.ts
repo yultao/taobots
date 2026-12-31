@@ -20,14 +20,11 @@
  *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI reads
  *   ANTHROPIC_API_KEY             — API key the Claude CLI reads
  *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI reads
- *   ANTHROPIC_MODEL               — group model name the Claude CLI reads
- *   CHATAO_BOT_MODEL              — per-bot model from the catalog definition;
- *                                   wins over ANTHROPIC_MODEL, passed as
- *                                   `--model`.
  *   With a stored Claude Code login, ANTHROPIC_* may stay unset and the
- *   login is used. Without one, ANTHROPIC_BASE_URL, a model
- *   (CHATAO_BOT_MODEL or ANTHROPIC_MODEL), and a credential
+ *   login is used. Without one, ANTHROPIC_BASE_URL and a credential
  *   (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY) are required.
+ *   The model is not read from the environment. A turn passes
+ *   `--model` only when the database model on that turn is set.
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -72,7 +69,7 @@ export type ClaudeDelta = {
 
 export type ClaudeTurnInput = {
   prompt: string;
-  /** DB-configured model for this bot; wins over catalog/env model. */
+  /** Database model for this bot. Passed as `--model` when set. */
   model?: string;
   /** Prior Claude `session_id` from JSON / stream-json (maps to `-r`). */
   resumeSessionId?: string;
@@ -83,7 +80,7 @@ export type ClaudeRunner = {
   stream: boolean;
   bin: string;
   workdir: string;
-  /** Configured model (per-bot or group), or '(stored login)'. */
+  /** Unused at process start. The turn database model is the CLI model. */
   model: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
@@ -185,8 +182,9 @@ export function hasClaudeStoredLogin(
 /**
  * Fail fast when Claude configuration is missing. A stored Claude
  * Code login is explicit configuration owned by the CLI, so with one
- * ANTHROPIC_* may stay unset. Without one, base URL, model, and
- * credential must be set in the launch script or .env.
+ * ANTHROPIC_* may stay unset. Without one, base URL and credential
+ * must be set in the launch script or .env. The model comes from
+ * the database on each turn, not from the environment.
  */
 export function requireClaudeConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -194,7 +192,6 @@ export function requireClaudeConfig(
   if (forceMock(env) || hasClaudeStoredLogin(env)) return;
   const missing: string[] = [];
   if (!envText(env, 'ANTHROPIC_BASE_URL')) missing.push('ANTHROPIC_BASE_URL');
-  if (!resolveClaudeModel(env)) missing.push('ANTHROPIC_MODEL');
   if (!envText(env, 'ANTHROPIC_AUTH_TOKEN') && !envText(env, 'ANTHROPIC_API_KEY')) {
     missing.push('ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY');
   }
@@ -204,24 +201,6 @@ export function requireClaudeConfig(
         '(set in .env, or log in with Claude Code; no defaults)',
     );
   }
-}
-
-/** Per-bot model from the catalog definition, via start-desk env. */
-export function resolvePerBotClaudeModel(
-  env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-  return env.CHATAO_BOT_MODEL?.trim() || undefined;
-}
-
-/**
- * Configured model only: per-bot catalog model wins over the group
- * ANTHROPIC_MODEL. Unconfigured resolves to undefined; requireClaudeConfig
- * fails fast unless a stored login supplies the model.
- */
-export function resolveClaudeModel(
-  env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-  return resolvePerBotClaudeModel(env) || env.ANTHROPIC_MODEL?.trim() || undefined;
 }
 
 function credentialFlag(value: string | undefined): 'set' | 'unset' {
@@ -270,26 +249,26 @@ export function formatClaudeStartupLog(opts: {
     parts.push('stored login');
     const writtenBase = env.ANTHROPIC_BASE_URL?.trim();
     if (writtenBase) parts.push(`baseURL=${writtenBase}`);
-    parts.push(`model=${resolveClaudeModel(env) ?? '(stored login)'}`);
+    parts.push('model=(database)');
   } else {
     parts.push(`baseURL=${env.ANTHROPIC_BASE_URL?.trim() || '(unset)'}`);
-    parts.push(`model=${resolveClaudeModel(env) ?? '(stored login)'}`);
+    parts.push('model=(database)');
   }
   parts.push(`credential=${credential}`);
   return parts.join(' ');
 }
 
 /**
- * Child process env for one Claude spawn: inherit the process env,
- * carry the per-bot model, and fail fast on missing configuration.
- * Nothing is filled in.
+ * Child process env for one Claude spawn: inherit the process env
+ * and fail fast on missing configuration. ANTHROPIC_MODEL is removed
+ * so the CLI cannot take a model from the environment. The turn
+ * passes `--model` when the database model is set.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
   const merged = { ...process.env, ...env };
-  const perBot = resolvePerBotClaudeModel(merged);
-  if (perBot) merged.ANTHROPIC_MODEL = perBot;
+  delete merged.ANTHROPIC_MODEL;
   requireClaudeConfig(merged);
   return merged;
 }
@@ -1159,8 +1138,7 @@ export function createClaudeRunner(
   const verbose = preferClaudeVerbose(env, outputFormat);
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
-  const perBotModel = resolvePerBotClaudeModel(env);
-  const model = resolveClaudeModel(env) ?? '(stored login)';
+  const model = '';
   const mock = forceMock(env);
   if (!mock && !isClaudeCliAvailable(bin)) {
     throw new Error(
@@ -1189,7 +1167,7 @@ export function createClaudeRunner(
     workdir,
     model,
     run(input) {
-      const modelArg = input.model?.trim() || perBotModel;
+      const modelArg = input.model?.trim();
       const args = buildClaudeArgs(input, {
         outputFormat,
         allowedTools,

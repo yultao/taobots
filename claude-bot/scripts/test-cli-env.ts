@@ -15,7 +15,6 @@ import {
   formatClaudeStartupLog,
   hasClaudeStoredLogin,
   requireClaudeConfig,
-  resolveClaudeModel,
 } from '../src/cli.js';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -37,7 +36,6 @@ for (const key of [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_MODEL',
-  'CHATAO_BOT_MODEL',
   'CLAUDE_MOCK',
 ]) {
   delete process.env[key];
@@ -62,7 +60,7 @@ assert(!hasClaudeStoredLogin(unset), 'fresh home has no stored login');
 // No defaults: missing config fails fast naming every missing variable.
 assertThrows(
   () => requireClaudeConfig(unset),
-  /ANTHROPIC_BASE_URL, ANTHROPIC_MODEL, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY/,
+  /ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY/,
   'missing config names all variables',
 );
 assertThrows(
@@ -75,19 +73,6 @@ assertThrows(
   /ANTHROPIC_BASE_URL/,
   'startup log fails fast without config',
 );
-assert(resolveClaudeModel(unset) === undefined, 'unconfigured model resolves undefined');
-assert(
-  resolveClaudeModel(isolatedEnv(home, { ANTHROPIC_MODEL: 'group-model' })) ===
-    'group-model',
-  'group model resolves',
-);
-assert(
-  resolveClaudeModel(
-    isolatedEnv(home, { ANTHROPIC_MODEL: 'group-model', CHATAO_BOT_MODEL: 'bot-model' }),
-  ) === 'bot-model',
-  'per-bot model wins over group',
-);
-
 // Explicit local Ollama config passes through unchanged; nothing filled in.
 const ollama = isolatedEnv(home, {
   ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
@@ -98,31 +83,19 @@ requireClaudeConfig(ollama);
 const child = buildClaudeChildEnv(ollama);
 assert(child.ANTHROPIC_BASE_URL === 'http://127.0.0.1:11434', 'child base url as configured');
 assert(child.ANTHROPIC_AUTH_TOKEN === 'ollama', 'child auth token as configured');
-assert(child.ANTHROPIC_MODEL === 'qwen3', 'child model as configured');
-assert(
-  buildClaudeChildEnv(
-    isolatedEnv(home, {
-      ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
-      ANTHROPIC_AUTH_TOKEN: 'ollama',
-      ANTHROPIC_MODEL: 'group-model',
-      CHATAO_BOT_MODEL: 'bot-model',
-    }),
-  ).ANTHROPIC_MODEL === 'bot-model',
-  'child env carries per-bot model',
-);
+assert(child.ANTHROPIC_MODEL === undefined, 'child env drops ANTHROPIC_MODEL');
 
-// Written empty values are missing config, not a silent default.
+// Written empty token is missing config, not a silent default.
 assertThrows(
   () =>
     requireClaudeConfig(
       isolatedEnv(home, {
         ANTHROPIC_BASE_URL: 'http://127.0.0.1:11434',
-        ANTHROPIC_MODEL: '',
         ANTHROPIC_AUTH_TOKEN: '',
       }),
     ),
-  /ANTHROPIC_MODEL, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY/,
-  'written empty model/token fail fast',
+  /ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY/,
+  'written empty token fails fast',
 );
 
 // Explicit mock needs no endpoint config.
@@ -143,11 +116,10 @@ assert(preserved.ANTHROPIC_BASE_URL === undefined, 'stored login leaves base url
 assert(preserved.ANTHROPIC_AUTH_TOKEN === undefined, 'stored login leaves token unset');
 assert(preserved.ANTHROPIC_API_KEY === undefined, 'stored login leaves api key unset');
 assert(preserved.ANTHROPIC_MODEL === undefined, 'stored login leaves model unset');
-assert(resolveClaudeModel(loggedIn) === undefined, 'stored login does not force a model');
 const loginOverride = buildClaudeChildEnv(
   isolatedEnv(home, { ANTHROPIC_MODEL: 'company-model' }),
 );
-assert(loginOverride.ANTHROPIC_MODEL === 'company-model', 'written model wins over stored login');
+assert(loginOverride.ANTHROPIC_MODEL === undefined, 'written ANTHROPIC_MODEL is not a child model');
 assert(loginOverride.ANTHROPIC_AUTH_TOKEN === undefined, 'login override leaves token unset');
 
 writeFileSync(path.join(configDir, '.credentials.json'), '{}\n');
@@ -169,7 +141,8 @@ assert(homeLog.includes('name=Product'), 'startup log names the bot');
 assert(!homeLog.includes('type='), 'startup log omits type');
 assert(!homeLog.includes('runtime='), 'startup log omits runtime');
 assert(homeLog.includes('baseURL=http://127.0.0.1:11434'), 'startup log uses configured base url');
-assert(homeLog.includes('model=qwen3'), 'startup log uses configured model');
+assert(homeLog.includes('model=(database)'), 'startup log names the database model path');
+assert(!homeLog.includes('model=qwen3'), 'startup log does not take the model from ANTHROPIC_MODEL');
 assert(homeLog.includes('credential=ANTHROPIC_AUTH_TOKEN'), 'startup log names the credential in use');
 assert(!homeLog.includes('ollama\n'), 'startup log does not print the auth token value');
 
@@ -183,7 +156,8 @@ const secretLog = formatClaudeStartupLog({
   }),
 });
 assert(secretLog.includes('baseURL=https://api.anthropic.com'), 'written base url is logged');
-assert(secretLog.includes('model=company-model'), 'written model is logged');
+assert(secretLog.includes('model=(database)'), 'startup log names the database model path');
+assert(!secretLog.includes('model=company-model'), 'startup log does not take the model from ANTHROPIC_MODEL');
 assert(secretLog.includes('credential=ANTHROPIC_API_KEY'), 'api key is the credential in use');
 assert(!secretLog.includes('secret-claude-key'), 'startup log does not print the api key');
 assert(!secretLog.includes('secret-claude-token'), 'startup log does not print the auth token');
@@ -252,6 +226,7 @@ function writeFakeClaude(dir: string, body: string): string {
 async function collectCliLogs(
   env: NodeJS.ProcessEnv,
   prompt: string,
+  model?: string,
 ): Promise<{ logs: string[]; text: string }> {
   const logs: string[] = [];
   const original = console.log;
@@ -261,7 +236,10 @@ async function collectCliLogs(
   try {
     const runner = createClaudeRunner(env);
     let text = '';
-    for await (const chunk of runner.run({ prompt })) {
+    for await (const chunk of runner.run({
+      prompt,
+      ...(model ? { model } : {}),
+    })) {
       if (chunk.done) text = chunk.text;
     }
     return { logs, text };
@@ -292,6 +270,7 @@ assert(
   jsonRun.logs[0] === `[claude-bot] cli ${jsonBin} -p "hello world" --output-format json`,
   'json spawn prints the full command line',
 );
+assert(!jsonRun.logs[0]!.includes('--model'), 'empty database model does not pass --model');
 assert(!jsonRun.logs[0]!.includes('sk-secret-must-not-appear'), 'json command log omits the api key');
 assert(!jsonRun.logs[0]!.includes('token-secret-must-not-appear'), 'json command log omits the auth token');
 assert(!jsonRun.logs[0]!.includes('oauth-secret-must-not-appear'), 'json command log omits the oauth token');
@@ -313,7 +292,16 @@ assert(
     `[claude-bot] cli ${streamBin} -p "resume please" --output-format stream-json --verbose --include-partial-messages`,
   'stream spawn prints the full command line',
 );
+assert(!streamRun.logs[0]!.includes('--model'), 'empty database model does not pass --model');
 assert(!streamRun.logs[0]!.includes('sk-secret-must-not-appear'), 'stream command log omits the api key');
+
+const modeledRun = await collectCliLogs(streamEnv, 'use db model', 'qwen3');
+assert(modeledRun.text === 'stream-ok', 'modeled stream spawn still returns the fake CLI result');
+assert(
+  modeledRun.logs[0] ===
+    `[claude-bot] cli ${streamBin} -p "use db model" --output-format stream-json --verbose --include-partial-messages --model qwen3`,
+  'database model is logged as --model',
+);
 
 const mockLogs: string[] = [];
 const originalLog = console.log;

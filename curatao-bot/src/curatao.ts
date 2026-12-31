@@ -14,8 +14,8 @@
  * existing folder, with what confidence —
  * goes to Claude Code via the shared claude-bot runtime
  * (createClaudeRunner: the Claude CLI reads ANTHROPIC_BASE_URL,
- * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL;
- * home vs office is only different values). No direct model API
+ * ANTHROPIC_API_KEY, and ANTHROPIC_AUTH_TOKEN; the model is the
+ * database value on the mention turn). No direct model API
  * calls in this bot. On confidence >= 0.7 the
  * harness moves the file into a project folder under this bot's
  * work directory, recording the classification in frontmatter.
@@ -75,6 +75,8 @@ export interface CurataoOptions {
   createRunner?: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   /** Standing duty from the server bots row, included in the prompt. */
   getDuty?: () => string;
+  /** Database model from the mention turn. Passed as `--model` when set. */
+  getModel?: () => string | undefined;
   /** First retry delay after a model failure; doubles per attempt. */
   retryBaseMs?: number;
   now?: () => number;
@@ -246,14 +248,12 @@ type ModelVerdict =
   | { kind: 'error'; error: 'claude-unavailable' | 'bad-response'; modelLabel: string };
 
 /**
- * Frontmatter `model:` value for a runner: runtime plus the
- * configured model when set. The runner reports '(stored login)' when
- * the login supplies the model; that is not a model name, so it stays off.
+ * Frontmatter `model:` value: runtime plus the database model when
+ * that turn set one. An empty database model stays off the label.
  */
-export function claudeModelLabel(runner: ClaudeRunner): string {
-  return runner.model && runner.model !== '(stored login)'
-    ? `claude-code/${runner.model}`
-    : 'claude-code';
+export function claudeModelLabel(_runner: ClaudeRunner, model?: string): string {
+  const name = model?.trim();
+  return name ? `claude-code/${name}` : 'claude-code';
 }
 
 function expandPath(raw: string, homeDir: string): string {
@@ -302,6 +302,7 @@ export class Curatao {
   private readonly env: NodeJS.ProcessEnv;
   private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
   private readonly getDuty: (() => string) | undefined;
+  private readonly getModel: (() => string | undefined) | undefined;
   private readonly retryBaseMs: number;
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
@@ -319,6 +320,7 @@ export class Curatao {
     this.env = opts.env ?? process.env;
     this.createRunner = opts.createRunner ?? createClaudeRunner;
     this.getDuty = opts.getDuty;
+    this.getModel = opts.getModel;
     this.retryBaseMs = opts.retryBaseMs ?? RETRY_BASE_MS;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
@@ -462,7 +464,8 @@ export class Curatao {
     folders: string[],
   ): Promise<ModelVerdict> {
     const runner = this.createRunner(this.env);
-    const modelLabel = claudeModelLabel(runner);
+    const turnModel = this.getModel?.()?.trim();
+    const modelLabel = claudeModelLabel(runner, turnModel);
     if (runner.mode === 'mock') {
       return { kind: 'error', error: 'claude-unavailable', modelLabel };
     }
@@ -484,7 +487,10 @@ export class Curatao {
 
     let text = '';
     try {
-      for await (const delta of runner.run({ prompt })) {
+      for await (const delta of runner.run({
+        prompt,
+        ...(turnModel ? { model: turnModel } : {}),
+      })) {
         if (delta.text) text = delta.text;
         if (delta.done) break;
       }
@@ -687,6 +693,7 @@ function runnerEnv(): NodeJS.ProcessEnv {
 }
 
 let dutyText = '';
+let modelText: string | undefined;
 let curatao: Curatao | undefined;
 
 function instance(): Curatao {
@@ -697,6 +704,7 @@ function instance(): Curatao {
     outputDir,
     env: runnerEnv(),
     getDuty: () => dutyText,
+    getModel: () => modelText,
   });
   return curatao;
 }
@@ -706,7 +714,7 @@ function statusText(): string {
   const runner = createClaudeRunner(runnerEnv());
   const folders = active.listProjectFolders();
   return [
-    `Curatao status: files from \`${active.inputDir}\` on mention via ${claudeModelLabel(runner)} (${runner.mode}).`,
+    `Curatao status: files from \`${active.inputDir}\` on mention via ${claudeModelLabel(runner, modelText)} (${runner.mode}).`,
     `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in the Exportao work directory)'}.`,
     `Pending: ${active.pendingCount()}. Filed this run: ${active.filedThisRun}.`,
     `Last action: ${active.lastAction}.`,
@@ -727,6 +735,7 @@ export function runtime(): BotRuntimeIdentity {
 /** When mentioned, file pending Exportao segments, then reply with filing status. */
 export async function reply(turn: BotTurn): Promise<string> {
   dutyText = turn.duty;
+  modelText = turn.model?.trim() || undefined;
   const active = instance();
   try {
     await active.fileOnMention();

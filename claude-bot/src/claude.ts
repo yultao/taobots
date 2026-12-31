@@ -1,9 +1,10 @@
 /**
  * Claude bot reply. Standing duty comes from startBot or the server row.
  * CLI path, workdir, timeout, and tools stay in CLAUDE_*.
- * The Claude CLI reads ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY,
- * ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL. Required unless Claude
- * Code already has a stored login; no defaults.
+ * The Claude CLI reads ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, and
+ * ANTHROPIC_AUTH_TOKEN. Required unless Claude Code already has a
+ * stored login; no defaults. The model is the database value on
+ * the turn, passed as `--model` when set.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
@@ -121,7 +122,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   const startSummary = priorSession
     ? `Thinking… (resuming ${active.mode}${active.stream ? ', stream' : ''})`
     : `Thinking… (${active.mode}${active.stream ? ', stream' : ''}${
-        active.model ? `, ${active.model}` : ''
+        turn.model ? `, ${turn.model}` : ''
       })`;
   turn.progress({
     kind: 'thinking',

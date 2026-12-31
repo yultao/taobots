@@ -72,10 +72,11 @@ STARTED=0
 # The one visible place each URL/model value is set. Shell and .env
 # values win; these assignments only fill names still unset or empty.
 # Edit a value here to change the desk's standing configuration.
-# ANTHROPIC_* are deliberately not set here: with a stored Claude Code
-# login they must stay unset so the login is used, and without one
-# they belong in .env (see .env.example) -- claude bots fail fast
-# naming any that are missing.
+# ANTHROPIC_BASE_URL and credentials are deliberately not set here:
+# with a stored Claude Code login they must stay unset so the login
+# is used, and without one they belong in .env (see .env.example).
+# Claude bots fail fast naming any missing URL or credential.
+# The Claude model is the database value on the turn.
 set_config() {
   local name="$1" value="$2"
   if [[ -z "${!name:-}" ]]; then
@@ -236,7 +237,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     openai)
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$OPENAI_BASE_URL" OPENAI_MODEL="$OPENAI_MODEL" \
         OPENAI_API_KEY="$OPENAI_API_KEY" \
@@ -246,7 +247,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
       start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
         OPENAI_MODEL="$BAOTAO_OPENAI_MODEL" \
@@ -257,7 +258,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
       start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
         CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$PHOTAO_OPENAI_BASE_URL" \
         OPENAI_MODEL="$PHOTAO_OPENAI_MODEL" \
@@ -270,7 +271,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CLAUDE_TIMEOUT_MS" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
@@ -281,7 +282,7 @@ while IFS=$'\t' read -r kind token room slug key name model; do
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
         env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" CHATAO_BOT_MODEL="$model" \
+        CHATAO_BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CURATAO_CLAUDE_TIMEOUT_MS" \
         CURATAO_INPUT_DIR="$TAOBOT_HOME/taobot_exportao" \
