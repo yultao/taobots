@@ -75,11 +75,10 @@ STARTED=0
 # Catalog `model:` seeds the database on first create. After that the
 # bot detail Model owns the turn. These OPENAI_* model values remain
 # the process model when a seat's database Model is empty.
-# ANTHROPIC_BASE_URL and credentials are deliberately not set here:
-# with a stored Claude Code login they must stay unset so the login
-# is used, and without one they belong in .env (see .env.example).
-# Claude bots fail fast naming any missing URL or credential.
-# The Claude model is the database value on the turn.
+# Claude seats and Curatao. Local desk fills Ollama when the URL and
+# credential are unset. A non-empty shell or .env value wins, so the
+# company Mac sets the override in .env. The Claude model is the
+# database value on the turn.
 set_config() {
   local name="$1" value="$2"
   if [[ -z "${!name:-}" ]]; then
@@ -103,10 +102,14 @@ set_config PHOTAO_OPENAI_API_KEY "ollama"
 set_config PHOTAO_ROOT "$HOME/Workspaces/contextao/photos/originals"
 set_config PHOTAO_THUMBNAILS_ROOT "$HOME/Workspaces/contextao/photos/thumbnails"
 set_config DIGESTAO_TIME "19:00"
-# Claude seats + Curatao runner.
+# Claude seats + Curatao runner. Local Ollama when unset.
 set_config CLAUDE_BIN "claude"
 set_config CLAUDE_TIMEOUT_MS "600000"
 set_config CURATAO_CLAUDE_TIMEOUT_MS "180000"
+set_config ANTHROPIC_BASE_URL "http://127.0.0.1:11434"
+if [[ -z "${ANTHROPIC_AUTH_TOKEN:-}" && -z "${ANTHROPIC_API_KEY:-}" ]]; then
+  set_config ANTHROPIC_AUTH_TOKEN "ollama"
+fi
 # Watcher / Exportao timing.
 set_config WATCHER_QUIET_MS "1000"
 set_config WATCHER_SCAN_MS "1000"
