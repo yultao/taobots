@@ -5,6 +5,7 @@ id: bot_seed_brief
 name: "Brief"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "restate the ask"
   - "scope and constraints"

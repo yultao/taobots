@@ -5,6 +5,7 @@ id: bot_seed_grammar
 name: "Grammar"
 autoAct: always
 runtime: openai
+model: qwen3
 capabilities:
   - "grammar correction"
   - "explain errors"

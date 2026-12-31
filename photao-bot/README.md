@@ -5,8 +5,9 @@ request ("show me a beach sunset", "something cold and cozy") and it
 replies with matching photos from the contextao archive.
 
 Like Baotao, Photao is a thin client to agentao's OpenAI-compatible
-API on this machine — Baotao calls the `projects` model, Photao calls
-the `photo` model, which retrieves over
+API on this machine. The model is the Chatao database Model when
+set; an empty Model uses `PHOTAO_OPENAI_MODEL`. Catalog `model:`
+seeds `photo` on first create. The photo model retrieves over
 `contextao/photos/descriptions/` and returns structured JSON
 candidates. Photao root-checks every returned path against
 `PHOTAO_ROOT`, attaches the mirrored preview from the sibling

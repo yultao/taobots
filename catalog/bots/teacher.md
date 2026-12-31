@@ -5,6 +5,7 @@ id: bot_seed_teacher
 name: "Teacher"
 autoAct: mention
 runtime: openai
+model: qwen3
 capabilities:
   - "correct English"
   - "explain English-speaking culture"

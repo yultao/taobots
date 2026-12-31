@@ -5,6 +5,7 @@ id: bot_seed_tutor
 name: "Tutor"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "grammar correction"
   - "concise and richer rewrites"

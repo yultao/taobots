@@ -5,6 +5,7 @@ id: bot_seed_concise
 name: "Concise"
 autoAct: always
 runtime: openai
+model: qwen3
 capabilities:
   - "shorten text"
   - "remove redundancy"

@@ -5,6 +5,7 @@ id: bot_seed_inquirer
 name: "Inquirer"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "questions to ask now"
 ---

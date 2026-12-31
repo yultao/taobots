@@ -5,6 +5,7 @@ id: bot_seed_analyst
 name: "Analyst"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "facts data and timelines"
   - "stakeholders and incentives"

@@ -5,6 +5,7 @@ id: bot_seed_critic
 name: "Critic"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "counterexamples and hidden assumptions"
   - "stress-testing claims"

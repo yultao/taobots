@@ -5,6 +5,7 @@ id: bot_seed_designer
 name: "Designer"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "interaction and screens"
   - "states and copy"

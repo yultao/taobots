@@ -5,6 +5,7 @@ id: bot_seed_gaps
 name: "Gaps"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "missing unclear and unproven in the writeup"
 ---

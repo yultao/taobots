@@ -5,6 +5,7 @@ id: bot_seed_baotao
 name: "Baotao"
 autoAct: always
 runtime: agentao
+model: projects
 capabilities:
   - "chat"
 ---

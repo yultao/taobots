@@ -5,6 +5,7 @@ id: bot_seed_meeting_reader
 name: "Reader"
 autoAct: always
 runtime: claude
+model: qwen3
 capabilities:
   - "meeting text"
   - "caption and transcript intake"

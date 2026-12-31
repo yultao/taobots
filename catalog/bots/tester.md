@@ -5,6 +5,7 @@ id: bot_seed_tester
 name: "Tester"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "risk and checks"
   - "evidence and repro"

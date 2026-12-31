@@ -5,6 +5,7 @@ id: bot_seed_advocate
 name: "Advocate"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "strongest case for"
   - "argument and persuasion"

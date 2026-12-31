@@ -5,6 +5,7 @@ id: bot_seed_architect
 name: "Architect"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "system boundaries"
   - "data and contracts"

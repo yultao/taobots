@@ -5,6 +5,7 @@ id: bot_seed_checker
 name: "Checker"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "verify against requirements"
   - "PASS or FAIL verdict"

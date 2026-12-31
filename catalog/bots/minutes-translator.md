@@ -5,6 +5,7 @@ id: bot_seed_minutes_translator
 name: "Translator"
 autoAct: mention
 runtime: claude
+model: qwen3
 capabilities:
   - "Chinese wording of the meeting text"
 ---

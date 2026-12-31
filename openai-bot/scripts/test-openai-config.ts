@@ -41,6 +41,10 @@ assert.equal(cfg.apiKey, 'ollama');
 assert.equal(cfg.forceMock, false);
 
 assert.deepEqual(modeOf(FULL), { mode: 'live', model: 'qwen3' });
+assert.equal(createOpenAiStreamer(FULL, 'db-model').model, 'db-model');
+assert.equal(createOpenAiStreamer(FULL, '  db-model  ').model, 'db-model');
+assert.equal(createOpenAiStreamer(FULL, '').model, 'qwen3');
+assert.equal(createOpenAiStreamer(FULL).model, 'qwen3');
 
 // Mock is explicit only, and needs no endpoint config.
 assert.deepEqual(modeOf({ OPENAI_MOCK: '1' }), { mode: 'mock', model: 'mock' });

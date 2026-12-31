@@ -72,6 +72,9 @@ STARTED=0
 # The one visible place each URL/model value is set. Shell and .env
 # values win; these assignments only fill names still unset or empty.
 # Edit a value here to change the desk's standing configuration.
+# Catalog `model:` seeds the database on first create. After that the
+# bot detail Model owns the turn. These OPENAI_* model values remain
+# the process model when a seat's database Model is empty.
 # ANTHROPIC_BASE_URL and credentials are deliberately not set here:
 # with a stored Claude Code login they must stay unset so the login
 # is used, and without one they belong in .env (see .env.example).

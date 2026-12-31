@@ -1,6 +1,7 @@
 /**
  * OpenAI bot reply. Standing duty comes from startBot or the server row.
- * Model, base URL, and API key stay in OPENAI_*.
+ * Base URL and API key stay in OPENAI_*. The database Model on the
+ * turn wins; an empty database Model uses OPENAI_MODEL.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
