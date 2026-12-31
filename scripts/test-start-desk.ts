@@ -101,6 +101,15 @@ assert.match(startSrc, /set_config CHATAO_URL "http:\/\/127\.0\.0\.1:8787"/);
 assert.match(startSrc, /set_config OPENAI_MODEL "qwen3"/);
 assert.match(startSrc, /set_config BAOTAO_OPENAI_MODEL "projects"/);
 assert.match(startSrc, /set_config PHOTAO_OPENAI_MODEL "photo"/);
+assert.match(startSrc, /set_config ANTHROPIC_BASE_URL "http:\/\/127\.0\.0\.1:11434"/);
+assert.match(startSrc, /set_config ANTHROPIC_AUTH_TOKEN "ollama"/);
+assert.match(startSrc, /ANTHROPIC_AUTH_TOKEN:-\}" && -z "\$\{ANTHROPIC_API_KEY/);
+assert.doesNotMatch(startSrc, /set_config ANTHROPIC_MODEL/);
+assert.doesNotMatch(
+  readFileSync(path.join(desk, 'claude-bot/src/cli.ts'), 'utf8'),
+  /127\.0\.0\.1:11434|DEFAULT_CLAUDE_OLLAMA/,
+  'claude-bot code does not hardcode the Ollama URL or token',
+);
 assert.doesNotMatch(startSrc, /:-(http|qwen|photo|projects|ollama)/, 'no hidden URL/model fallbacks in launch script');
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
 assert.match(startSrc, /TAOBOTS_ROOT/);
@@ -266,6 +275,8 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
     printf 'OPENAI_MODEL=%s\\n' "\${OPENAI_MODEL-}"
     printf 'OPENAI_BASE_URL=%s\\n' "\${OPENAI_BASE_URL-}"
     printf 'ANTHROPIC_BASE_URL=%s\\n' "\${ANTHROPIC_BASE_URL-}"
+    printf 'ANTHROPIC_AUTH_TOKEN=%s\\n' "\${ANTHROPIC_AUTH_TOKEN-}"
+    printf 'ANTHROPIC_API_KEY=%s\\n' "\${ANTHROPIC_API_KEY-}"
     printf 'ANTHROPIC_MODEL=%s\\n' "\${ANTHROPIC_MODEL-}"
     printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
     printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
@@ -359,6 +370,8 @@ async function main() {
     OPENAI_BASE_URL: '',
     OPENAI_API_KEY: '',
     ANTHROPIC_BASE_URL: '',
+    ANTHROPIC_AUTH_TOKEN: '',
+    ANTHROPIC_API_KEY: '',
     ANTHROPIC_MODEL: '',
     BAOTAO_OPENAI_MODEL: '',
     BAOTAO_OPENAI_BASE_URL: '',
@@ -374,13 +387,18 @@ async function main() {
     assert.match(firstOut, /provision: login ok as admin/);
     assert.doesNotMatch(firstOut, /started bot /);
     assert.match(firstOut, /start-desk: \[openai-bot\] name=Grammar baseURL=/);
-    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product baseURL=/);
+    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product baseURL=http:\/\/127\.0\.0\.1:11434 /);
     assert.match(firstOut, /start-desk: \[watcher-bot\] name=Watcher/);
     assert.match(firstOut, /start-desk: \[exportao-bot\] name=Exportao/);
     assert.match(firstOut, /start-desk: \[curatao-bot\] name=Curatao /);
     assert.match(firstOut, /baseURL=/);
     assert.match(firstOut, /model=/);
-    assert.match(firstOut, /credential=none/);
+    assert.match(firstOut, /start-desk: \[claude-bot\] name=Product .*credential=ANTHROPIC_AUTH_TOKEN/);
+    assert.match(firstOut, /start-desk: \[curatao-bot\] name=Curatao .*credential=ANTHROPIC_AUTH_TOKEN/);
+    const firstDump = readFileSync(envDump, 'utf8');
+    assert.match(firstDump, /^ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:11434$/m);
+    assert.match(firstDump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
+    assert.doesNotMatch(firstDump, /^ANTHROPIC_MODEL=.+$/m);
     assert.doesNotMatch(firstOut, /type=/);
     assert.doesNotMatch(firstOut, /runtime=/);
     const firstStartupLines = firstOut.split('\n').filter((line) =>
@@ -437,6 +455,7 @@ async function main() {
         'OPENAI_BASE_URL=http://127.0.0.1:9/v1',
         'OPENAI_API_KEY=desk-secret-openai-key',
         'ANTHROPIC_BASE_URL=https://api.anthropic.com',
+        'ANTHROPIC_API_KEY=desk-secret-claude-key',
         'ANTHROPIC_MODEL=desk-claude-model',
         'BAOTAO_OPENAI_MODEL=desk-baotao-model',
         'CHATAO_ADMIN_USERNAME=deskadmin',
@@ -454,6 +473,8 @@ async function main() {
           'OPENAI_BASE_URL',
           'OPENAI_API_KEY',
           'ANTHROPIC_BASE_URL',
+          'ANTHROPIC_AUTH_TOKEN',
+          'ANTHROPIC_API_KEY',
           'ANTHROPIC_MODEL',
           'BAOTAO_OPENAI_MODEL',
         ]),
@@ -471,10 +492,14 @@ async function main() {
     assert.equal(fromFileOut.includes('chatao-secret-pass'), false);
     assert.match(fromFileOut, /start-desk: \[openai-bot\] name=Grammar .*credential=OPENAI_API_KEY/);
     assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*baseURL=https:\/\/api\.anthropic\.com .*model=desk-claude-model/);
+    assert.match(fromFileOut, /start-desk: \[claude-bot\] name=Product .*credential=ANTHROPIC_API_KEY/);
     assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
+    assert.equal(fromFileOut.includes('desk-secret-claude-key'), false);
     const dump = readFileSync(envDump, 'utf8');
     assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
     assert.match(dump, /^ANTHROPIC_BASE_URL=https:\/\/api\.anthropic\.com$/m);
+    assert.match(dump, /^ANTHROPIC_API_KEY=desk-secret-claude-key$/m);
+    assert.doesNotMatch(dump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
     assert.match(dump, /^ANTHROPIC_MODEL=desk-claude-model$/m);
     assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
     assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
@@ -495,6 +520,8 @@ async function main() {
       env: {
         ...env,
         OPENAI_MODEL: 'from-shell',
+        ANTHROPIC_BASE_URL: 'https://company.example',
+        ANTHROPIC_AUTH_TOKEN: 'from-shell-token',
         ANTHROPIC_MODEL: 'from-shell',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -506,8 +533,12 @@ async function main() {
     assert.match(overrideOut, /provision: desk already matches the server; nothing to fix/);
     const overrideDump = readFileSync(envDump, 'utf8');
     assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
+    assert.match(overrideDump, /^ANTHROPIC_BASE_URL=https:\/\/company\.example$/m);
+    assert.match(overrideDump, /^ANTHROPIC_AUTH_TOKEN=from-shell-token$/m);
     assert.match(overrideDump, /^ANTHROPIC_MODEL=from-shell$/m);
     assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=from-file$/m);
+    assert.doesNotMatch(overrideDump, /^ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:11434$/m);
+    assert.doesNotMatch(overrideDump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
     // Reconcile scenarios, provision only (no bot launch).
     // Async spawn: spawnSync would block this process's event loop
     // and the mock API could never answer provision's requests.

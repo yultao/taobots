@@ -8,7 +8,7 @@ Layout:
 - `src/claude.ts` — duty string and the Claude Code call
 - Attachments are SDK mechanics: `startBot({ workdir })` downloads inbound files into `<workdir>/attachments/` (`turn.attachmentContext` names them for Claude's Read tool) and uploads media path lines in the reply
 
-The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_AUTH_TOKEN`. With a stored Claude Code login those names stay unset so the login is used; without one the URL and a credential are required in `.env` and the bot fails fast naming any that are missing. The model is the database value on the turn, passed as `--model` when set. An empty database model does not invent a fallback and does not pass `--model`. No defaults, no fallbacks. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
+The SDK decides whether to reply, queues the turn, and sends. Duty stays on the server: this bot leaves `duty` empty so the server row is used. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_AUTH_TOKEN`. The local desk fills `ANTHROPIC_BASE_URL=http://127.0.0.1:11434` and `ANTHROPIC_AUTH_TOKEN=ollama` when they are unset. The company Mac sets the override in the repo-root `.env`. A hand start with neither a stored login nor those env names still fails fast. The model is the database value on the turn, passed as `--model` when set. An empty database model does not invent a fallback and does not pass `--model`. No defaults in bot code. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
 
 ### Live thinking body
 
@@ -27,7 +27,7 @@ Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so
 | `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_URL` | yes | HTTP origin. Start-desk config block sets `http://127.0.0.1:8787`. WebSocket URL is derived. |
-| `ANTHROPIC_BASE_URL` | no login: yes | API endpoint the Claude CLI reads. Required in `.env` when Claude Code has no stored login |
+| `ANTHROPIC_BASE_URL` | desk: filled; hand start without login: yes | API endpoint the Claude CLI reads. Local desk fills `http://127.0.0.1:11434` when unset |
 | `ANTHROPIC_API_KEY` | one of key/token | API key the Claude CLI reads |
 | `ANTHROPIC_AUTH_TOKEN` | one of key/token | Bearer token the Claude CLI reads (local Ollama: `ollama`) |
 | `CLAUDE_BIN` | yes | Claude CLI binary. Start-desk config block sets `claude` |
@@ -46,4 +46,4 @@ CLAUDE_STREAM=1 \
 npm start -w @taobots/claude-bot
 ```
 
-A stored login is kept when the Anthropic URL and credential names stay unset. Without a stored login those names are required. The model is the database value on the turn.
+A desk start fills local Ollama when the Anthropic URL and credential are unset. A hand start with neither a stored login nor those names still fails fast. The model is the database value on the turn.
