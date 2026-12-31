@@ -466,13 +466,13 @@ export class Curatao {
     const runner = this.createRunner(this.env);
     const turnModel = this.getModel?.()?.trim();
     const modelLabel = claudeModelLabel(runner, turnModel);
-    if (runner.mode === 'mock') {
-      return { kind: 'error', error: 'claude-unavailable', modelLabel };
-    }
     if (!turnModel) {
       throw new Error(
         'database Model is empty (set Model in bot detail; no fallback)',
       );
+    }
+    if (runner.mode === 'mock') {
+      return { kind: 'error', error: 'claude-unavailable', modelLabel };
     }
     const duty = this.getDuty?.().trim();
     const prompt = [
@@ -744,7 +744,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   dutyText = turn.duty;
   modelText = turn.model?.trim() || undefined;
   const probe = createClaudeRunner(runnerEnv());
-  if (probe.mode !== 'mock' && !modelText) {
+  if (!modelText) {
     throw new Error(
       'database Model is empty (set Model in bot detail; no fallback)',
     );

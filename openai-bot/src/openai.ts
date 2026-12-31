@@ -72,12 +72,11 @@ function attachmentMetadataContext(turn: BotTurn): string {
  * are uploaded/attached by the SDK.
  */
 export async function reply(turn: BotTurn): Promise<string> {
-  const cfg = resolveOpenAiConfig();
-  const model = cfg.forceMock ? 'mock' : requireDatabaseModel(turn.model);
-  const { stream, mode } = streamer(cfg.forceMock ? undefined : model);
+  const model = requireDatabaseModel(turn.model);
+  const { stream, mode } = streamer(model);
   turn.progress({
     kind: 'thinking',
-    text: mode === 'mock' ? 'Mock streaming…' : `Streaming (${model})…`,
+    text: mode === 'mock' ? `Mock streaming (${model})…` : `Streaming (${model})…`,
     data: { stream: true, mode, model },
   });
 

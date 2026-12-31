@@ -1155,6 +1155,11 @@ export function createClaudeRunner(
       workdir,
       model,
       run(input) {
+        if (!input.model?.trim()) {
+          throw new Error(
+            'database Model is empty (set Model in bot detail; no fallback)',
+          );
+        }
         return enqueueStreamForWorkdir(workdir, () => mockClaudeStream(input));
       },
     };

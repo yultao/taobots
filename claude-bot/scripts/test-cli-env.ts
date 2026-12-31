@@ -333,7 +333,16 @@ try {
       CLAUDE_MOCK: '1',
     }),
   );
-  for await (const chunk of mockRunner.run({ prompt: 'mock turn' })) {
+  let mockEmptyFailed = false;
+  try {
+    for await (const chunk of mockRunner.run({ prompt: 'mock turn' })) {
+      if (chunk.done) break;
+    }
+  } catch (err) {
+    mockEmptyFailed = /database Model is empty/.test(err instanceof Error ? err.message : String(err));
+  }
+  assert(mockEmptyFailed, 'mock turn with empty database model fails clearly');
+  for await (const chunk of mockRunner.run({ prompt: 'mock turn', model: 'qwen3' })) {
     if (chunk.done) break;
   }
 } finally {

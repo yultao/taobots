@@ -111,14 +111,15 @@ export async function* mockCompletionStream(input: {
 
 export function createOpenAiStreamer(
   env: NodeJS.ProcessEnv = process.env,
-  /** Database Model for this bot. Required on a live turn. */
+  /** Database Model for this bot. Required on every turn. */
   model?: string,
 ): { stream: CompletionStreamer; mode: 'live' | 'mock'; model: string } {
   const cfg = resolveOpenAiConfig(env);
+  const callModel = requireDatabaseModel(model);
   if (cfg.forceMock) {
     return {
       mode: 'mock',
-      model: 'mock',
+      model: callModel,
       stream: async function* ({ userText }) {
         yield* mockCompletionStream({ userText });
       },
@@ -128,7 +129,6 @@ export function createOpenAiStreamer(
   // resolveOpenAiConfig already required OPENAI_API_KEY (the launch
   // script sets the conventional "ollama" placeholder for local Ollama).
   const apiKey = cfg.apiKey as string;
-  const callModel = requireDatabaseModel(model);
 
   const client = new OpenAI({
     apiKey,

@@ -25,7 +25,6 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { duty, reply as botReply, runtime } from '../src/openai.js';
-import { createOpenAiStreamer } from '../src/stream.js';
 
 const BASE = process.env.CHATAO_URL?.trim();
 if (!BASE) {
@@ -176,6 +175,7 @@ async function main(): Promise<void> {
       name: `OpenAiSmoke_${tag}`,
       description: 'Smoke openai-stream duty',
       capabilities: ['openai', 'stream'],
+      model: 'smoke-model',
     },
   });
 
@@ -219,7 +219,7 @@ async function main(): Promise<void> {
 
   const { mode, model: modelName } = wantLive
     ? { mode: 'live' as const, model: '(database)' }
-    : createOpenAiStreamer();
+    : { mode: 'mock' as const, model: '(database)' };
   const bot = await startBot({
     url: `${WS_BASE}/ws`,
     httpUrl: BASE,

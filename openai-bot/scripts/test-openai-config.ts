@@ -37,7 +37,7 @@ assert.throws(
   () => resolveOpenAiConfig({ OPENAI_BASE_URL: FULL.OPENAI_BASE_URL }),
   /missing required env: OPENAI_API_KEY/,
 );
-assert.throws(() => modeOf({}), /OPENAI_BASE_URL/);
+assert.throws(() => modeOf({}, 'db-model'), /OPENAI_BASE_URL/);
 
 const cfg = resolveOpenAiConfig(FULL);
 assert.equal(cfg.baseURL, FULL.OPENAI_BASE_URL);
@@ -56,10 +56,14 @@ assert.throws(
 );
 assert.equal(requireDatabaseModel('qwen3'), 'qwen3');
 
-// Mock is explicit only, and needs no endpoint config.
-assert.deepEqual(modeOf({ OPENAI_MOCK: '1' }), { mode: 'mock', model: 'mock' });
-assert.deepEqual(modeOf({ OPENAI_MOCK: 'true' }), { mode: 'mock', model: 'mock' });
-assert.deepEqual(modeOf({ ...FULL, OPENAI_MOCK: '1' }), { mode: 'mock', model: 'mock' });
+// Mock is explicit only, and needs no endpoint config. Empty Model still fails.
+assert.deepEqual(modeOf({ OPENAI_MOCK: '1' }, 'db-model'), { mode: 'mock', model: 'db-model' });
+assert.deepEqual(modeOf({ OPENAI_MOCK: 'true' }, 'db-model'), { mode: 'mock', model: 'db-model' });
+assert.deepEqual(modeOf({ ...FULL, OPENAI_MOCK: '1' }, 'db-model'), {
+  mode: 'mock',
+  model: 'db-model',
+});
+assert.throws(() => modeOf({ OPENAI_MOCK: '1' }), /database Model is empty/);
 
 const company = modeOf(
   {

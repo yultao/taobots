@@ -144,8 +144,7 @@ export function requireDatabaseModel(model?: string): string {
 
 export async function reply(turn: BotTurn): Promise<string> {
   const active = runner();
-  const model =
-    active.mode === 'mock' ? turn.model?.trim() : requireDatabaseModel(turn.model);
+  const model = requireDatabaseModel(turn.model);
   const priorSession = await loadRuntimeSession(
     turn.httpUrl,
     turn.token,
@@ -188,7 +187,7 @@ export async function reply(turn: BotTurn): Promise<string> {
   try {
     for await (const chunk of active.run({
       prompt,
-      ...(model ? { model } : {}),
+      model,
       ...(priorSession ? { resumeSessionId: priorSession } : {}),
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;
