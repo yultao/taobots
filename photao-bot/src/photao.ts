@@ -62,10 +62,11 @@ export function photaoCallModel(envModel: string, turnModel?: string): string {
 
 /** Runtime identity announced on register. Secrets and paths stay out. */
 export function runtime(): BotRuntimeIdentity {
+  const cfg = photaoConfig();
   return {
-    implementation: 'photao',
-    model: photaoConfig().model,
-    provider: 'agentao',
+    implementation: 'photao-bot',
+    baseUrl: cfg.baseUrl,
+    model: cfg.model,
   };
 }
 

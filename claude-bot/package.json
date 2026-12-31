@@ -12,7 +12,8 @@
     "test:mcp-config": "tsx scripts/test-mcp-config.ts",
     "test:stream-parse": "tsx scripts/test-stream-parse.ts",
     "test:thinking-start": "tsx scripts/test-thinking-start.ts",
-    "test": "npm run test:cli-env && npm run test:mcp-config && npm run test:stream-parse && npm run test:thinking-start",
+    "test:runtime": "tsx scripts/test-runtime.ts",
+    "test": "npm run test:cli-env && npm run test:mcp-config && npm run test:stream-parse && npm run test:thinking-start && npm run test:runtime",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {

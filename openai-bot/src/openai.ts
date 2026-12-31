@@ -5,7 +5,7 @@
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
-import { createOpenAiStreamer } from './stream.js';
+import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = '';
@@ -19,11 +19,12 @@ function streamer(model?: string) {
 
 /** Runtime identity announced on register. Secrets and local paths stay out. */
 export function runtime(): BotRuntimeIdentity {
+  const cfg = resolveOpenAiConfig();
   const { mode, model } = streamer();
   return {
-    implementation: 'openai',
-    model,
-    provider: mode === 'mock' ? 'mock' : 'openai',
+    implementation: 'openai-bot',
+    ...(!cfg.forceMock && cfg.baseURL ? { baseUrl: cfg.baseURL } : {}),
+    ...(model && model !== 'mock' ? { model } : {}),
     params: { mode },
   };
 }

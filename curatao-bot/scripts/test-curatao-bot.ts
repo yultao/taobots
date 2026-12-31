@@ -32,6 +32,7 @@ import {
   reply,
   resolveInputDir,
   resolveOutputDir,
+  runtime,
   start,
 } from '../src/curatao.js';
 
@@ -547,5 +548,19 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
+
+const runtimeDir = mkdtempSync(path.join(tmpdir(), 'chatao-curatao-runtime-'));
+process.env.CLAUDE_BIN = 'claude';
+process.env.CLAUDE_WORKDIR = runtimeDir;
+process.env.CLAUDE_TIMEOUT_MS = '5000';
+process.env.CLAUDE_MOCK = '1';
+process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:11434';
+process.env.CURATAO_INPUT_DIR = runtimeDir;
+const reported = runtime();
+assert.equal(reported.implementation, 'curatao-bot');
+assert.equal(reported.baseUrl, 'http://127.0.0.1:11434');
+assert.equal(reported.model, undefined);
+assert.equal(reported.provider, undefined);
+rmSync(runtimeDir, { recursive: true, force: true });
 
 console.log('test-curatao-bot: ok');
