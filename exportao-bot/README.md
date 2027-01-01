@@ -15,7 +15,7 @@ Exportao does not read `CHATAO_EXPORT_DIR`, `CHATAO_CONFIG`, or `~/.chatao/confi
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Token from desk provision. |
+| `BOT_TOKEN` | yes | Token from desk provision. |
 | `CHATAO_URL` | yes | HTTP origin. Start-desk config block sets `http://127.0.0.1:8787`. |
 | `CLAUDE_WORKDIR` | no | Work directory for the ledger and segment Markdown. start-desk sets this bot's work directory. |
 | `EXPORTAO_DEBOUNCE_MS` | yes | Quiescence wait. Start-desk config block sets 90000. |

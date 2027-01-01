@@ -98,8 +98,8 @@ assert.doesNotMatch(secretLog, /type=/);
 assert.doesNotMatch(secretLog, /runtime=/);
 assert.match(secretLog, /credential=OPENAI_API_KEY/);
 assert.equal(secretLog.includes('secret-openai-key'), false);
-assert.equal(deskBotName({ CHATAO_BOT_NAME: 'Grammar' }), 'Grammar');
-assert.throws(() => deskBotName({}), /CHATAO_BOT_NAME/);
+assert.equal(deskBotName({ BOT_NAME: 'Grammar' }), 'Grammar');
+assert.throws(() => deskBotName({}), /BOT_NAME/);
 
 process.env.OPENAI_BASE_URL = FULL.OPENAI_BASE_URL;
 process.env.OPENAI_API_KEY = FULL.OPENAI_API_KEY;

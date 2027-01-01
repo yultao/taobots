@@ -6,7 +6,7 @@
  * @mention (autoAct=always, room decide).
  * Real agentao on the Mac is not covered here.
  * Run from the taobots repo with a sibling chatao checkout:
- *   CHATAO_ROOT=../chatao npx tsx tests/test-baotao-recall.ts
+ *   DESK_CHATAO_ROOT=../chatao npx tsx tests/test-baotao-recall.ts
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const deskRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const root = process.env.CHATAO_ROOT?.trim() || path.resolve(deskRoot, '../chatao');
+const root = process.env.DESK_CHATAO_ROOT?.trim() || path.resolve(deskRoot, '../chatao');
 const tsx = path.join(root, 'node_modules', '.bin', 'tsx');
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-baotao-'));
 const adminUser = 'deskadmin';
@@ -185,8 +185,9 @@ try {
 
   run('baotao', ['openai-bot/src/index.ts'], {
     ...process.env,
-    CHATAO_BOT_TOKEN: botToken,
-    CHATAO_ROOM_ID: room.id,
+    BOT_TOKEN: botToken,
+    BOT_NAME: 'Baotao',
+    ROOM_ID: room.id,
     CHATAO_URL: serverBase,
     OPENAI_BASE_URL: agentaoBase,
     OPENAI_API_KEY: 'ollama',

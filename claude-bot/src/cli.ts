@@ -209,10 +209,10 @@ function credentialFlag(value: string | undefined): 'set' | 'unset' {
 
 /** Desk bot display name, set by start-desk from the catalog. Required. */
 export function deskBotName(env: NodeJS.ProcessEnv = process.env): string {
-  const name = env.CHATAO_BOT_NAME?.trim();
+  const name = env.BOT_NAME?.trim();
   if (!name) {
     throw new Error(
-      'config missing required env: CHATAO_BOT_NAME ' +
+      'config missing required env: BOT_NAME ' +
         '(set in the launch script or .env; no defaults)',
     );
   }

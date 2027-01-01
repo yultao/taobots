@@ -10,7 +10,7 @@
 # fails fast in the bot, naming the variable. The model is per bot
 # and lives only in the Chatao database.
 #
-# CHATAO_ROOT  chatao checkout for protocol and SDK
+# DESK_CHATAO_ROOT  chatao checkout for protocol and SDK
 #              (default: ../chatao next to this repo)
 # TAOBOTS_ROOT  taobots repo root whose .env is loaded (default: this
 #              repo). Shell vars win over the file. Values are not printed.
@@ -19,18 +19,18 @@ set -euo pipefail
 DESK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Standing paths, written here explicitly; shell/.env may override.
 TAOBOTS_ROOT="${TAOBOTS_ROOT:-$DESK}"
-CHATAO_ROOT="${CHATAO_ROOT:-$DESK/../chatao}"
-if [[ ! -d "$CHATAO_ROOT" ]]; then
-  printf 'start-desk: %s\n' "CHATAO_ROOT=$CHATAO_ROOT is not a directory" >&2
+DESK_CHATAO_ROOT="${DESK_CHATAO_ROOT:-$DESK/../chatao}"
+if [[ ! -d "$DESK_CHATAO_ROOT" ]]; then
+  printf 'start-desk: %s\n' "DESK_CHATAO_ROOT=$DESK_CHATAO_ROOT is not a directory" >&2
   exit 1
 fi
-CHATAO_ROOT="$(cd "$CHATAO_ROOT" && pwd)"
+DESK_CHATAO_ROOT="$(cd "$DESK_CHATAO_ROOT" && pwd)"
 
 log() { printf 'start-desk: %s\n' "$*"; }
 fail() { printf 'start-desk: %s\n' "$*" >&2; exit 1; }
 
-if [[ ! -f "$CHATAO_ROOT/package.json" ]]; then
-  fail "CHATAO_ROOT=$CHATAO_ROOT is not a chatao checkout"
+if [[ ! -f "$DESK_CHATAO_ROOT/package.json" ]]; then
+  fail "DESK_CHATAO_ROOT=$DESK_CHATAO_ROOT is not a chatao checkout"
 fi
 
 # Skip keys already set in the shell. Do not print values.
@@ -64,7 +64,7 @@ else
 fi
 
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
-STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
+STATE="${DESK_STATE:-$DESK/desk-state.json}"
 PIDS=()
 LOG_FILES=()
 STARTED=0
@@ -113,22 +113,22 @@ fi
 set_config WATCHER_QUIET_MS "1000"
 set_config WATCHER_SCAN_MS "1000"
 set_config EXPORTAO_DEBOUNCE_MS "90000"
-# Desk login: CHATAO_USERNAME/PASSWORD, else CHATAO_ADMIN_*, else the
+# Desk login: DESK_USERNAME/PASSWORD, else DESK_ADMIN_*, else the
 # local desk pair written here.
-if [[ -z "${CHATAO_USERNAME:-}" ]]; then
-  CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-}"
+if [[ -z "${DESK_USERNAME:-}" ]]; then
+  DESK_USERNAME="${DESK_ADMIN_USERNAME:-}"
 fi
-if [[ -z "$CHATAO_USERNAME" ]]; then
-  CHATAO_USERNAME="admin"
+if [[ -z "$DESK_USERNAME" ]]; then
+  DESK_USERNAME="admin"
 fi
-if [[ -z "${CHATAO_PASSWORD:-}" ]]; then
-  CHATAO_PASSWORD="${CHATAO_ADMIN_PASSWORD:-}"
+if [[ -z "${DESK_PASSWORD:-}" ]]; then
+  DESK_PASSWORD="${DESK_ADMIN_PASSWORD:-}"
 fi
-if [[ -z "$CHATAO_PASSWORD" ]]; then
-  CHATAO_PASSWORD="1234"
+if [[ -z "$DESK_PASSWORD" ]]; then
+  DESK_PASSWORD="1234"
 fi
-export CHATAO_USERNAME CHATAO_PASSWORD
-set_config CHATAO_DISPLAY_NAME "$CHATAO_USERNAME"
+export DESK_USERNAME DESK_PASSWORD
+set_config DESK_DISPLAY_NAME "$DESK_USERNAME"
 # Model is per bot in the database. Drop leftover process model names
 # so a shell or .env value cannot become a desk-wide model.
 unset OPENAI_MODEL BAOTAO_OPENAI_MODEL PHOTAO_OPENAI_MODEL ANTHROPIC_MODEL
@@ -142,14 +142,14 @@ log "health check ok"
 # Provision reconciles against the server every start: desk-state.json
 # is only an id/token cache, so a rebuilt DB or a deleted cache file
 # is repaired instead of trusted.
-if [[ "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
-  log "login/provision as ${CHATAO_USERNAME} (CHATAO_DESK_REPROVISION=1)"
+if [[ "${DESK_REPROVISION:-0}" == "1" ]]; then
+  log "login/provision as ${DESK_USERNAME} (DESK_REPROVISION=1)"
 else
-  log "login/provision as ${CHATAO_USERNAME} (reconcile desk-state.json against server)"
+  log "login/provision as ${DESK_USERNAME} (reconcile desk-state.json against server)"
 fi
-if ! CHATAO_URL="$CHATAO_URL" CHATAO_USERNAME="$CHATAO_USERNAME" \
-  CHATAO_PASSWORD="$CHATAO_PASSWORD" CHATAO_DISPLAY_NAME="$CHATAO_DISPLAY_NAME" \
-  CHATAO_DESK_STATE="$STATE" \
+if ! CHATAO_URL="$CHATAO_URL" DESK_USERNAME="$DESK_USERNAME" \
+  DESK_PASSWORD="$DESK_PASSWORD" DESK_DISPLAY_NAME="$DESK_DISPLAY_NAME" \
+  DESK_STATE="$STATE" \
   node "$DESK/scripts/provision.mjs"; then
   fail "provision failed"
 fi
@@ -244,9 +244,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
   case "$kind" in
     openai)
       start_bg "$workdir" \
-        env -u OPENAI_MODEL \
-        CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        env -u OPENAI_MODEL -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$OPENAI_BASE_URL" \
         OPENAI_API_KEY="$OPENAI_API_KEY" \
@@ -255,8 +255,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     agentao)
       start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
-        CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
         OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
@@ -265,8 +266,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     photao)
       start_bg "$workdir" \
         env -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY \
-        CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         OPENAI_BASE_URL="$PHOTAO_OPENAI_BASE_URL" \
         OPENAI_API_KEY="$PHOTAO_OPENAI_API_KEY" \
@@ -277,8 +279,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     claude)
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
-        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        env -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CLAUDE_TIMEOUT_MS" \
         CLAUDE_WORKDIR="$workdir" CLAUDE_STREAM=1 \
@@ -288,8 +291,9 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     curatao)
       write_mcp "$slug" "$workdir"
       start_bg "$workdir" \
-        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        env -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         CLAUDE_BIN="$CLAUDE_BIN" CLAUDE_TIMEOUT_MS="$CURATAO_CLAUDE_TIMEOUT_MS" \
         CURATAO_INPUT_DIR="$TAOBOT_HOME/taobot_exportao" \
@@ -300,18 +304,20 @@ while IFS=$'\t' read -r kind token room slug key name model; do
     watcher)
       mkdir -p "$workdir"
       start_bg "$workdir" \
-        env CHATAO_BOT_TOKEN="$token" CHATAO_ROOM_ID="$room" \
-        CHATAO_BOT_NAME="$name" \
+        env -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME -u CHATAO_ROOM_ID -u CHATAO_READER_ID \
+        BOT_TOKEN="$token" ROOM_ID="$room" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         WATCHER_QUIET_MS="$WATCHER_QUIET_MS" WATCHER_SCAN_MS="$WATCHER_SCAN_MS" \
-        CLAUDE_WORKDIR="$workdir" CHATAO_READER_ID="$READER_ID" \
+        CLAUDE_WORKDIR="$workdir" READER_ID="$READER_ID" \
         npx tsx "$DESK/watcher-bot/src/index.ts"
       ;;
     exportao)
       mkdir -p "$workdir"
       start_bg "$workdir" \
-        env CHATAO_BOT_TOKEN="$token" \
-        CHATAO_BOT_NAME="$name" \
+        env -u CHATAO_BOT_TOKEN -u CHATAO_BOT_NAME \
+        BOT_TOKEN="$token" \
+        BOT_NAME="$name" \
         CHATAO_URL="$CHATAO_URL" \
         EXPORTAO_DEBOUNCE_MS="$EXPORTAO_DEBOUNCE_MS" \
         CLAUDE_WORKDIR="$workdir" \
@@ -339,8 +345,8 @@ if [[ "${DIGESTAO:-1}" != "0" ]]; then
   mkdir -p "$digestao_workdir/logs"
   (
     cd "$DESK"
-    env CHATAO_URL="$CHATAO_URL" CHATAO_USERNAME="$CHATAO_USERNAME" \
-      CHATAO_PASSWORD="$CHATAO_PASSWORD" DIGESTAO_TIME="$DIGESTAO_TIME" \
+    env CHATAO_URL="$CHATAO_URL" DESK_USERNAME="$DESK_USERNAME" \
+      DESK_PASSWORD="$DESK_PASSWORD" DIGESTAO_TIME="$DIGESTAO_TIME" \
       node "$DESK/scripts/digestao-schedule.mjs" \
       >"$digestao_workdir/logs/schedule.log" 2>&1
   ) &

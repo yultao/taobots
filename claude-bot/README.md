@@ -24,8 +24,8 @@ Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
+| `BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
+| `ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_URL` | yes | HTTP origin. Start-desk config block sets `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `ANTHROPIC_BASE_URL` | desk: filled; hand start without login: yes | API endpoint the Claude CLI reads. Local desk fills `http://127.0.0.1:11434` when unset |
 | `ANTHROPIC_API_KEY` | one of key/token | API key the Claude CLI reads |
@@ -41,7 +41,7 @@ Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so
 ## Run
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_… \
+BOT_TOKEN=chtb_… \
 CLAUDE_STREAM=1 \
 npm start -w @taobots/claude-bot
 ```

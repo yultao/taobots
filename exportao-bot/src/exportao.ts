@@ -338,9 +338,9 @@ function envMs(name: string): number {
 
 /** Join membership rooms and export their completed human-ask segments. */
 export async function start(): Promise<void> {
-  const token = process.env.CHATAO_BOT_TOKEN?.trim();
+  const token = process.env.BOT_TOKEN?.trim();
   if (!token) {
-    console.error('[exportao] CHATAO_BOT_TOKEN is required');
+    console.error('[exportao] BOT_TOKEN is required');
     process.exit(1);
   }
   const chataoUrl = process.env.CHATAO_URL?.trim();
