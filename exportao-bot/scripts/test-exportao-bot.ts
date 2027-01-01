@@ -20,7 +20,7 @@ assert.doesNotMatch(indexSrc, /openai|claude|anthropic|model/i);
 assert.doesNotMatch(exportaoSrc, /createClaudeRunner|openai|ANTHROPIC_|OPENAI_/);
 assert.match(exportaoSrc, /autoJoinMemberships: false/);
 assert.match(exportaoSrc, /listBotRooms/);
-assert.doesNotMatch(exportaoSrc, /CHATAO_ROOM_ID/);
+assert.doesNotMatch(exportaoSrc, /ROOM_ID/);
 assert.doesNotMatch(exportaoSrc, /autoExport/);
 assert.doesNotMatch(exportaoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir/);
 assert.doesNotMatch(exportaoSrc, /Curatao|taobot_curatao|resolveArchiveDir/);

@@ -117,7 +117,7 @@ assert.doesNotMatch(
   'claude-bot code does not hardcode the Ollama URL or token',
 );
 assert.doesNotMatch(startSrc, /:-(http|qwen|photo|projects|ollama)/, 'no hidden URL/model fallbacks in launch script');
-assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
+assert.match(startSrc, /DESK_REPROVISION/);
 assert.match(startSrc, /TAOBOTS_ROOT/);
 assert.match(startSrc, /TAOBOTS_ENV_FILE="\$TAOBOTS_ROOT\/\.env"/);
 assert.match(startSrc, /loaded \$TAOBOTS_ENV_FILE/);
@@ -125,14 +125,22 @@ assert.match(startSrc, /no env file at \$TAOBOTS_ENV_FILE/);
 assert.doesNotMatch(startSrc, /CHATAO_ENV_FILE/);
 assert.doesNotMatch(startSrc, /CHATAO_WS_URL/);
 assert.doesNotMatch(startSrc, /CHATAO_WORKDIR/);
+assert.doesNotMatch(startSrc, /CHATAO_BOT_TOKEN=/);
+assert.doesNotMatch(startSrc, /CHATAO_BOT_NAME=/);
+assert.doesNotMatch(startSrc, /CHATAO_ROOM_ID=/);
+assert.doesNotMatch(startSrc, /CHATAO_USERNAME/);
+assert.doesNotMatch(startSrc, /CHATAO_PASSWORD/);
+assert.doesNotMatch(startSrc, /(?<!DESK_)CHATAO_ROOT/);
+assert.match(startSrc, /-u CHATAO_BOT_TOKEN/);
 assert.match(startSrc, /CLAUDE_WORKDIR=/);
-assert.match(startSrc, /CHATAO_BOT_NAME=/);
+assert.match(startSrc, /BOT_NAME=/);
+assert.match(startSrc, /BOT_TOKEN=/);
 assert.doesNotMatch(startSrc, /CHATAO_BOT_MODEL/);
 assert.match(startSrc, /print_bot_startup_logs/);
 assert.doesNotMatch(startSrc, /LOG_DIR/);
 assert.match(startSrc, /\$workdir\/logs\/bot\.log/);
 assert.match(startSrc, /claude-bot\|openai-bot\|curatao-bot\|watcher-bot\|exportao-bot\|photao-bot/);
-assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/\.env/);
+assert.doesNotMatch(startSrc, /\$DESK_CHATAO_ROOT\/\.env/);
 assert.match(startSrc, /\$DESK\/\.\.\/chatao/);
 assert.match(startSrc, /\$DESK\/curatao-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/watcher-bot\/src\/index\.ts/);
@@ -144,10 +152,10 @@ assert.match(startSrc, /PHOTAO_ROOT/);
 assert.match(startSrc, /\$DESK\/claude-bot\/src\/index\.ts/);
 assert.match(startSrc, /\$DESK\/claude-bot\/scripts\/write-mcp-config\.ts/);
 assert.match(startSrc, /@taobots\/openai-bot/);
-assert.doesNotMatch(startSrc, /\$CHATAO_ROOT\/taobots/);
+assert.doesNotMatch(startSrc, /\$DESK_CHATAO_ROOT\/taobots/);
 assert.doesNotMatch(startSrc, /@chatao\/openai-stream-bot-example/);
 assert.doesNotMatch(startSrc, /claude-code-bot/);
-assert.doesNotMatch(startSrc, /printf .*\$CHATAO_PASSWORD/);
+assert.doesNotMatch(startSrc, /printf .*\$DESK_PASSWORD/);
 assert.doesNotMatch(startSrc, /printf .*\$token/);
 assert.doesNotMatch(startSrc, /log .*_env_value/);
 assert.doesNotMatch(startSrc, /printf '[^']*_env_value/);
@@ -277,7 +285,7 @@ function fakeLaunchers(binDir: string) {
   mkdirSync(binDir, { recursive: true });
   const script = `#!/usr/bin/env bash
 for arg in "$@"; do [[ "$arg" == *write-mcp-config.ts ]] && exit 0; done
-if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
+if [[ -n "\${DESK_ENV_DUMP:-}" ]]; then
   {
     printf 'OPENAI_MODEL=%s\\n' "\${OPENAI_MODEL-}"
     printf 'OPENAI_BASE_URL=%s\\n' "\${OPENAI_BASE_URL-}"
@@ -286,10 +294,10 @@ if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
     printf 'ANTHROPIC_API_KEY=%s\\n' "\${ANTHROPIC_API_KEY-}"
     printf 'ANTHROPIC_MODEL=%s\\n' "\${ANTHROPIC_MODEL-}"
     printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
-    printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
-    printf 'CHATAO_BOT_NAME=%s\\n' "\${CHATAO_BOT_NAME-}"
-    printf 'CHATAO_BOT_MODEL=%s\\n' "\${CHATAO_BOT_MODEL-}"
-  } >> "\$CHATAO_DESK_ENV_DUMP"
+    printf 'DESK_ADMIN_USERNAME=%s\\n' "\${DESK_ADMIN_USERNAME-}"
+    printf 'BOT_NAME=%s\\n' "\${BOT_NAME-}"
+    printf 'BOT_TOKEN=%s\\n' "\${BOT_TOKEN-}"
+  } >> "\$DESK_ENV_DUMP"
 fi
 prefix=openai-bot
 for arg in "\$@"; do
@@ -299,18 +307,18 @@ for arg in "\$@"; do
   [[ "\$arg" == *exportao-bot/src/index.ts ]] && prefix=exportao-bot
 done
 if [[ "\$prefix" == watcher-bot || "\$prefix" == exportao-bot ]]; then
-  printf '[%s] name=%s\\n' "\$prefix" "\${CHATAO_BOT_NAME:-unknown}"
+  printf '[%s] name=%s\\n' "\$prefix" "\${BOT_NAME:-unknown}"
 elif [[ "\$prefix" == claude-bot || "\$prefix" == curatao-bot ]]; then
   cred=none
   [[ -n "\${ANTHROPIC_AUTH_TOKEN:-}" ]] && cred=ANTHROPIC_AUTH_TOKEN
   [[ -n "\${ANTHROPIC_API_KEY:-}" ]] && cred=ANTHROPIC_API_KEY
   printf '[%s] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\$prefix" "\${CHATAO_BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-(unset)}" "(database)" "\$cred"
+    "\$prefix" "\${BOT_NAME:-unknown}" "\${ANTHROPIC_BASE_URL:-(unset)}" "(database)" "\$cred"
 else
   cred=none
   [[ -n "\${OPENAI_API_KEY:-}" ]] && cred=OPENAI_API_KEY
   printf '[openai-bot] name=%s baseURL=%s model=%s credential=%s\\n' \\
-    "\${CHATAO_BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-(unset)}" "(database)" "\$cred"
+    "\${BOT_NAME:-unknown}" "\${OPENAI_BASE_URL:-(unset)}" "(database)" "\$cred"
 fi
 exec sleep 60
 `;
@@ -351,7 +359,7 @@ async function main() {
   writeFileSync(path.join(fakeRoot, 'package.json'), '{"name":"chatao"}\n');
   const healthFail = spawnSync('bash', [startDesk], {
     encoding: 'utf8',
-    env: { ...process.env, CHATAO_URL: 'http://127.0.0.1:1', CHATAO_ROOT: fakeRoot, TAOBOTS_ROOT: fakeTaobots },
+    env: { ...process.env, CHATAO_URL: 'http://127.0.0.1:1', DESK_CHATAO_ROOT: fakeRoot, TAOBOTS_ROOT: fakeTaobots },
   });
   assert.notEqual(healthFail.status, 0);
   assert.match(`${healthFail.stdout}${healthFail.stderr}`, /health check failed/);
@@ -363,16 +371,16 @@ async function main() {
   const env = {
     ...process.env,
     PATH: `${path.join(work, 'bin')}:${process.env.PATH}`,
-    CHATAO_ROOT: fakeRoot,
+    DESK_CHATAO_ROOT: fakeRoot,
     TAOBOTS_ROOT: fakeTaobots,
     CHATAO_URL: mock.url,
-    CHATAO_DESK_STATE: statePath,
+    DESK_STATE: statePath,
     TAOBOT_HOME: path.join(work, 'taobots'),
-    CHATAO_USERNAME: '',
-    CHATAO_PASSWORD: '',
-    CHATAO_ADMIN_USERNAME: '',
-    CHATAO_ADMIN_PASSWORD: '',
-    CHATAO_DESK_ENV_DUMP: envDump,
+    DESK_USERNAME: '',
+    DESK_PASSWORD: '',
+    DESK_ADMIN_USERNAME: '',
+    DESK_ADMIN_PASSWORD: '',
+    DESK_ENV_DUMP: envDump,
     OPENAI_MODEL: '',
     OPENAI_BASE_URL: '',
     OPENAI_API_KEY: '',
@@ -468,8 +476,8 @@ async function main() {
         'ANTHROPIC_API_KEY=desk-secret-claude-key',
         'ANTHROPIC_MODEL=desk-claude-model',
         'BAOTAO_OPENAI_MODEL=desk-baotao-model',
-        'CHATAO_ADMIN_USERNAME=deskadmin',
-        'CHATAO_ADMIN_PASSWORD=desk-secret-pass',
+        'DESK_ADMIN_USERNAME=deskadmin',
+        'DESK_ADMIN_PASSWORD=desk-secret-pass',
         '',
       ].join('\n'),
     );
@@ -477,8 +485,8 @@ async function main() {
     const fromFile = spawn('bash', [startDesk], {
       env: {
         ...envWithout(env, [
-          'CHATAO_ADMIN_USERNAME',
-          'CHATAO_ADMIN_PASSWORD',
+          'DESK_ADMIN_USERNAME',
+          'DESK_ADMIN_PASSWORD',
           'OPENAI_MODEL',
           'OPENAI_BASE_URL',
           'OPENAI_API_KEY',
@@ -488,7 +496,7 @@ async function main() {
           'ANTHROPIC_MODEL',
           'BAOTAO_OPENAI_MODEL',
         ]),
-        CHATAO_DESK_STATE: path.join(work, 'desk-state-env.json'),
+        DESK_STATE: path.join(work, 'desk-state-env.json'),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -514,14 +522,15 @@ async function main() {
     assert.match(dump, /^ANTHROPIC_BASE_URL=https:\/\/api\.anthropic\.com$/m);
     assert.match(dump, /^ANTHROPIC_API_KEY=desk-secret-claude-key$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_AUTH_TOKEN=ollama$/m);
-    assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Grammar$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Product$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Curatao$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Watcher$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Exportao$/m);
-    assert.match(dump, /^CHATAO_BOT_NAME=Baotao$/m);
-    assert.doesNotMatch(dump, /^CHATAO_BOT_MODEL=.+$/m);
+    assert.match(dump, /^DESK_ADMIN_USERNAME=deskadmin$/m);
+    assert.match(dump, /^BOT_NAME=Grammar$/m);
+    assert.match(dump, /^BOT_NAME=Product$/m);
+    assert.match(dump, /^BOT_NAME=Curatao$/m);
+    assert.match(dump, /^BOT_NAME=Watcher$/m);
+    assert.match(dump, /^BOT_NAME=Exportao$/m);
+    assert.match(dump, /^BOT_NAME=Baotao$/m);
+    assert.match(dump, /^BOT_TOKEN=bot-secret-token-/m);
+    assert.doesNotMatch(dump, /^CHATAO_BOT_TOKEN=/m);
     assert.doesNotMatch(dump, /^OPENAI_MODEL=chatao-file-model$/m);
     assert.doesNotMatch(dump, /^ANTHROPIC_MODEL=from-chatao$/m);
 
@@ -559,10 +568,10 @@ async function main() {
           env: {
             ...process.env,
             CHATAO_URL: mock.url,
-            CHATAO_DESK_STATE: statePath,
-            CHATAO_USERNAME: 'admin',
-            CHATAO_DISPLAY_NAME: 'admin',
-            CHATAO_PASSWORD: '1234',
+            DESK_STATE: statePath,
+            DESK_USERNAME: 'admin',
+            DESK_DISPLAY_NAME: 'admin',
+            DESK_PASSWORD: '1234',
             ...extraEnv,
           },
           stdio: ['ignore', 'pipe', 'pipe'],

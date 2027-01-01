@@ -152,14 +152,14 @@ assert(
   assert(threw, 'missing CLAUDE_BIN fails fast, no default binary');
 }
 assert(
-  resolveClaudeWorkdir({ CLAUDE_WORKDIR: '/tmp/claude-work', CHATAO_WORKDIR: '/ignored' }) ===
+  resolveClaudeWorkdir({ CLAUDE_WORKDIR: '/tmp/claude-work' }) ===
     '/tmp/claude-work',
   'CLAUDE_WORKDIR is the only workdir name',
 );
 {
   let threw = false;
   try {
-    resolveClaudeWorkdir({ CHATAO_WORKDIR: '/ignored' });
+    resolveClaudeWorkdir({});
   } catch (err) {
     threw = /CLAUDE_WORKDIR/.test(err instanceof Error ? err.message : String(err));
   }

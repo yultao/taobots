@@ -31,9 +31,9 @@ const SETTLE_MS = 500;
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 /** Structured mention token; the server parses it into mentions[]. */
-export function readerMention(readerId = process.env.CHATAO_READER_ID?.trim()): string {
+export function readerMention(readerId = process.env.READER_ID?.trim()): string {
   if (!readerId) {
-    throw new Error('CHATAO_READER_ID is required (live Reader bot id from provision)');
+    throw new Error('READER_ID is required (live Reader bot id from provision)');
   }
   return `@Reader (id=${readerId} kind=bot)`;
 }
@@ -364,9 +364,9 @@ function instance(): Watcher {
   if (watcher) return watcher;
   const workdir = resolveWorkdir();
   screenshotDir = resolveScreenshotDir(workdir);
-  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  const roomId = process.env.ROOM_ID?.trim();
   if (!roomId) {
-    throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
+    throw new Error('ROOM_ID is required (Minutes room id from provision)');
   }
   watcher = new Watcher({
     screenshotDir,
@@ -375,7 +375,7 @@ function instance(): Watcher {
     scanMs: envMs('WATCHER_SCAN_MS'),
     processExisting: process.env.WATCHER_PROCESS_EXISTING === '1',
     upload: async (file) => {
-      const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
+      const botToken = process.env.BOT_TOKEN?.trim();
       if (!botToken) throw new Error('not connected to chatao');
       const attachment = await uploadAttachmentFile(
         serverHttpUrl(),
@@ -406,15 +406,15 @@ function statusText(): string {
 
 async function connectPoster(): Promise<void> {
   if (poster) return;
-  const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
+  const botToken = process.env.BOT_TOKEN?.trim();
   if (!botToken) {
     throw new Error(
-      'config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
+      'config missing required env: BOT_TOKEN (set in the launch script or .env; no defaults)',
     );
   }
-  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  const roomId = process.env.ROOM_ID?.trim();
   if (!roomId) {
-    throw new Error('CHATAO_ROOM_ID is required (Minutes room id from provision)');
+    throw new Error('ROOM_ID is required (Minutes room id from provision)');
   }
   const httpUrl = serverHttpUrl();
   const wsUrl = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
@@ -440,14 +440,14 @@ export async function reply(_turn: BotTurn): Promise<string> {
 
 /** Watch the screenshot folder and post one hint per quiet-period batch. */
 export async function start(): Promise<void> {
-  const roomId = process.env.CHATAO_ROOM_ID?.trim();
+  const roomId = process.env.ROOM_ID?.trim();
   if (!roomId) {
-    console.error('[watcher] CHATAO_ROOM_ID is required (Minutes room id from provision)');
+    console.error('[watcher] ROOM_ID is required (Minutes room id from provision)');
     process.exit(1);
   }
-  if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
+  if (!process.env.BOT_TOKEN?.trim()) {
     console.error(
-      '[watcher] config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
+      '[watcher] config missing required env: BOT_TOKEN (set in the launch script or .env; no defaults)',
     );
     process.exit(1);
   }

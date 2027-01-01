@@ -51,7 +51,7 @@ const curataoSrc = readFileSync(
 assert.doesNotMatch(curataoSrc, /CHATAO_EXPORT_DIR|CHATAO_CONFIG|\.chatao\/exports|resolveExportDir|_inbox/);
 assert.doesNotMatch(curataoSrc, /fs\.watch|setInterval|CURATAO_SCAN_MS/);
 assert.doesNotMatch(curataoSrc, /CURATAO_SETTLE_MS|DEFAULT_SETTLE_MS|settleMs|settling/);
-assert.match(curataoIndex, /CHATAO_BOT_TOKEN/);
+assert.match(curataoIndex, /BOT_TOKEN/);
 assert.doesNotMatch(curataoIndex, /idle until a mention/, 'no idle fallback without a token');
 assert.doesNotMatch(curataoIndex, /filing watcher only|watcher keeps filing/);
 const curataoDuty = readFileSync(

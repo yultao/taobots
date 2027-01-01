@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-process.env.CHATAO_READER_ID = 'bot_live_reader';
+process.env.READER_ID = 'bot_live_reader';
 import { resolveScreenshotDir } from '../src/screenshot-dir.js';
 import { Watcher } from '../src/watcher.js';
 
@@ -22,7 +22,7 @@ const watcherIndex = readFileSync(
 );
 assert.match(watcherIndex, /\[watcher-bot\] name=\$\{botName\}/);
 assert.doesNotMatch(watcherIndex, /type=Watcher/);
-assert.match(watcherIndex, /CHATAO_BOT_NAME/);
+assert.match(watcherIndex, /BOT_NAME/);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-watcher-'));
 const shots = path.join(dir, 'shots');

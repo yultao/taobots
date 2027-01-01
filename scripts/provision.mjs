@@ -3,11 +3,11 @@
  * Reconcile the personal desk on a running Chatao server through the
  * HTTP API. The server does not seed these rooms, bots, or flows.
  *
- *   CHATAO_USERNAME=… CHATAO_PASSWORD=… node scripts/provision.mjs
+ *   DESK_USERNAME=… DESK_PASSWORD=… node scripts/provision.mjs
  *
- * Required env, set by start-desk: CHATAO_URL, CHATAO_USERNAME (or
- * CHATAO_ADMIN_USERNAME), CHATAO_PASSWORD (or CHATAO_ADMIN_PASSWORD),
- * CHATAO_DISPLAY_NAME, CHATAO_DESK_STATE. No defaults; missing config
+ * Required env, set by start-desk: CHATAO_URL, DESK_USERNAME (or
+ * DESK_ADMIN_USERNAME), DESK_PASSWORD (or DESK_ADMIN_PASSWORD),
+ * DESK_DISPLAY_NAME, DESK_STATE. No defaults; missing config
  * exits naming the variable. Register happens when the username is new.
  *
  * The server DB is the source of truth. desk-state.json is only a
@@ -30,10 +30,9 @@
  *
  * So a rebuilt DB, a deleted desk-state.json, and a normal restart
  * all converge on the same desk with no duplicates. The run prints
- * what it fixed. CHATAO_DESK_REPROVISION=1 ignores the cache and
+ * what it fixed. DESK_REPROVISION=1 ignores the cache and
  * creates a whole new desk (fresh-database use; on a populated
- * server it duplicates). CHATAO_DESK_SYNC is accepted and means the
- * same reconcile. Catalog ids such as bot_seed_grammar are rewrite
+ * server it duplicates). Catalog ids such as bot_seed_grammar are rewrite
  * keys only, never live ids.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -51,21 +50,21 @@ function requiredEnv(name, value) {
   }
   return value;
 }
-const statePath = requiredEnv('CHATAO_DESK_STATE', process.env.CHATAO_DESK_STATE?.trim());
+const statePath = requiredEnv('DESK_STATE', process.env.DESK_STATE?.trim());
 const base = requiredEnv('CHATAO_URL', process.env.CHATAO_URL?.trim()).replace(/\/$/, '');
 const username = requiredEnv(
-  'CHATAO_USERNAME',
-  process.env.CHATAO_USERNAME?.trim() || process.env.CHATAO_ADMIN_USERNAME?.trim(),
+  'DESK_USERNAME',
+  process.env.DESK_USERNAME?.trim() || process.env.DESK_ADMIN_USERNAME?.trim(),
 );
 const password = requiredEnv(
-  'CHATAO_PASSWORD',
-  process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD,
+  'DESK_PASSWORD',
+  process.env.DESK_PASSWORD || process.env.DESK_ADMIN_PASSWORD,
 );
 const displayName = requiredEnv(
-  'CHATAO_DISPLAY_NAME',
-  process.env.CHATAO_DISPLAY_NAME?.trim(),
+  'DESK_DISPLAY_NAME',
+  process.env.DESK_DISPLAY_NAME?.trim(),
 );
-const reprovision = process.env.CHATAO_DESK_REPROVISION === '1';
+const reprovision = process.env.DESK_REPROVISION === '1';
 
 if (username.length < 2 || password.length < 4) {
   console.error('Desk login needs username min 2 chars and password min 4 chars.');

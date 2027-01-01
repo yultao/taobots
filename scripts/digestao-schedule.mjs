@@ -48,8 +48,8 @@ async function api(pathname, { token, method = "GET", body } = {}) {
 }
 
 export async function postDigestMention() {
-  const username = requiredEnv("CHATAO_USERNAME");
-  const password = requiredEnv("CHATAO_PASSWORD");
+  const username = requiredEnv("DESK_USERNAME");
+  const password = requiredEnv("DESK_PASSWORD");
   const { sessionToken } = await api("/api/auth/login", {
     method: "POST",
     body: { username, password },
@@ -72,8 +72,8 @@ export async function postDigestMention() {
 
 async function main() {
   requiredEnv("CHATAO_URL");
-  requiredEnv("CHATAO_USERNAME");
-  requiredEnv("CHATAO_PASSWORD");
+  requiredEnv("DESK_USERNAME");
+  requiredEnv("DESK_PASSWORD");
   const time = parseDigestTime(requiredEnv("DIGESTAO_TIME"));
   if (!time) {
     console.error("[digestao-schedule] bad DIGESTAO_TIME, want HH:MM");

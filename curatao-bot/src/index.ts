@@ -17,9 +17,22 @@ if (!chataoUrl) {
 const httpUrl = chataoUrl.replace(/\/$/, '');
 const url = `${httpUrl.replace(/^http/i, 'ws')}/ws`;
 
-if (!process.env.CHATAO_BOT_TOKEN?.trim()) {
+const botToken = process.env.BOT_TOKEN?.trim();
+if (!botToken) {
   throw new Error(
-    'config missing required env: CHATAO_BOT_TOKEN (set in the launch script or .env; no defaults)',
+    'config missing required env: BOT_TOKEN (set in the launch script or .env; no defaults)',
   );
 }
-await startBot({ duty, reply, start, runtime: runtime(), url, httpUrl });
+const roomId = process.env.ROOM_ID?.trim();
+delete process.env.CHATAO_BOT_TOKEN;
+delete process.env.CHATAO_ROOM_ID;
+await startBot({
+  duty,
+  reply,
+  start,
+  runtime: runtime(),
+  url,
+  httpUrl,
+  token: botToken,
+  ...(roomId ? { roomId } : {}),
+});

@@ -180,8 +180,8 @@ assert(!loginLog.includes('model=qwen3'), 'stored login does not log ollama mode
 assert(!loginLog.includes('stored-access'), 'startup log does not print stored access token');
 assert(!loginLog.includes('stored-refresh'), 'startup log does not print stored refresh token');
 assert(loginLog.includes('credential=stored login'), 'stored login is the credential in use');
-assert(deskBotName({ CHATAO_BOT_NAME: 'Product' }) === 'Product', 'desk bot name uses env');
-assertThrows(() => deskBotName({}), /CHATAO_BOT_NAME/, 'missing bot name fails fast');
+assert(deskBotName({ BOT_NAME: 'Product' }) === 'Product', 'desk bot name uses env');
+assertThrows(() => deskBotName({}), /BOT_NAME/, 'missing bot name fails fast');
 
 const curataoLog = formatClaudeStartupLog({
   name: 'Curatao',

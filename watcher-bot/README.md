@@ -21,9 +21,9 @@ First run baselines screenshots already in the folder. `WATCHER_PROCESS_EXISTING
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | to post | Token from desk provision. Unset = batches stay pending. |
-| `CHATAO_ROOM_ID` | yes | Minutes room id from provision. |
-| `CHATAO_READER_ID` | to post | Live Reader bot id from provision. |
+| `BOT_TOKEN` | to post | Token from desk provision. Unset = batches stay pending. |
+| `ROOM_ID` | yes | Minutes room id from provision. |
+| `READER_ID` | to post | Live Reader bot id from provision. |
 | `CLAUDE_WORKDIR` | yes | Start-desk sets `~/Taobots/taobot_watcher`. |
 | `CHATAO_URL` | yes | HTTP origin. Start-desk config block sets `http://127.0.0.1:8787`. WebSocket URL is derived. |
 | `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | yes | Start-desk config block sets 1000 / 1000. |
